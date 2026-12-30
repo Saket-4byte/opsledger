@@ -126,16 +126,6 @@ $("home").onclick = () => {
   switchTab("orders");
   window.scrollTo(0, 0);
 };
-for (const [id, target] of [
-  ["allOrders", "orders"],
-  ["allRefunds", "refunds"],
-]) {
-  $(id).onclick = () => {
-    $("search").value = $("status").value = "";
-    switchTab(target);
-    $("ledger").scrollIntoView({ block: "nearest" });
-  };
-}
 async function reload() {
   desk = await api("ledger");
   $("cloud").hidden = !desk.gemini;
@@ -145,8 +135,6 @@ async function reload() {
     (r) => r.ref,
   ).length;
   showProvider();
-  $("orderCount").textContent = desk.orders.length;
-  $("refundCount").textContent = $("refunds").querySelector("span").textContent;
   renderList();
   updateInbox();
 }
@@ -466,10 +454,10 @@ function renderTrace() {
 }
 function updateInbox() {
   const count = notices.length + (desk?.handoffs.length || 0);
-  $("pending").disabled = $("inbox").disabled = !desk;
-  $("reviewCount").textContent = $("badge").textContent = count;
+  $("inbox").disabled = !desk;
+  $("badge").textContent = count;
 }
-$("pending").onclick = $("inbox").onclick = () =>
+$("inbox").onclick = () =>
   show("Review queue", [
     ...(!desk.handoffs.length && !notices.length
       ? [el("p", "", "No tickets are waiting for review.")]

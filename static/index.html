@@ -4,20 +4,23 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>OpsLedger · Support desk</title>
-    <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/static/style.css?v=3" />
-    <script src="/static/desk.js?v=3" defer></script>
+    <link rel="icon" href="/static/mark.svg?v=4" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/style.css?v=4" />
+    <script src="/static/desk.js?v=4" defer></script>
   </head>
   <body>
     <header>
       <nav class="wrap">
         <div class="brand">
-          <img alt="" src="/static/mark.svg" width="34" height="34" />OpsLedger
+          <img
+            alt=""
+            src="/static/mark.svg?v=4"
+            width="34"
+            height="34"
+          />OpsLedger
         </div>
-        <small class="nav-label">Workspace</small>
-        <button id="home" data-icon="grid" aria-current="page">
-          Support desk
-        </button>
+
+        <button id="home" aria-current="page">Support desk</button>
         <button id="library" aria-label="Policy library" data-icon="book">
           Policy library
         </button>
@@ -25,7 +28,7 @@
           <span>Review queue</span><b id="badge">–</b>
         </button>
         <div class="space"></div>
-        <small class="nav-label">Demo tools</small>
+
         <button
           id="chaos"
           role="switch"
@@ -47,34 +50,14 @@
       </nav>
     </header>
     <main class="wrap">
-      <div class="title">
-        <h1>Support desk</h1>
-        <div class="demo">
-          <span class="dot"></span><span id="connection">Connecting</span>
-        </div>
-        <div class="space"></div>
-
-        <div class="date" data-icon="date">30 Dec 2026</div>
-      </div>
-      <div class="metrics">
-        <button data-icon="layers" id="allOrders">
-          <span>Total orders</span><strong id="orderCount">–</strong>
-        </button>
-        <button data-icon="refund" id="allRefunds">
-          <span>Refunds</span><strong id="refundCount">–</strong>
-        </button>
-        <button data-icon="flag" id="pending" disabled>
-          <span>Pending review</span><strong id="reviewCount">–</strong>
-        </button>
-        <div data-icon="spark" role="status">
-          <span>Gemini</span><strong id="provider">Checking</strong>
-        </div>
-      </div>
       <div id="notice" hidden aria-live="polite"></div>
       <div class="layout">
         <section class="card assistant">
           <div class="panel-head">
-            <h2 data-icon="spark">Ticket assistant</h2>
+            <h1>Ticket assistant</h1>
+            <div class="demo">
+              <span class="dot"></span><span id="connection">Connecting</span>
+            </div>
             <div class="space"></div>
             <button class="outline" id="new" data-icon="plus">New chat</button>
           </div>
@@ -82,12 +65,12 @@
             <div class="welcome" id="welcome">
               <div class="intro">
                 <div>
-                  <h3>Start a support ticket</h3>
-                  <p>Choose a scenario or type your own request below.</p>
+                  <h3>How can I <em>help?</em></h3>
+                  <p>Choose a case or write your own request.</p>
                 </div>
-                <img class="box" src="/static/parcel.svg" alt="" />
+                <img class="box" src="/static/parcel.svg?v=4" alt="" />
               </div>
-              <h4 class="eyebrow">Try a scenario</h4>
+              <h4 class="eyebrow">Sample cases</h4>
               <div id="samples"></div>
             </div>
           </div>
@@ -114,14 +97,19 @@
               ></button>
             </form>
             <div class="hint" data-icon="lock">
-              Order changes require your approval.
+              Approval required for changes.
+              <div class="space"></div>
+              <span role="status"
+                >Gemini <span id="provider">Checking</span></span
+              >
             </div>
           </div>
         </section>
         <section class="card ledger" id="ledger">
           <div class="panel-head">
-            <h2 data-icon="layers">Order ledger</h2>
+            <h2>Order ledger</h2>
             <div class="space"></div>
+            <span class="date">30 Dec 2026</span>
             <button
               id="refresh"
               data-icon="refresh"
