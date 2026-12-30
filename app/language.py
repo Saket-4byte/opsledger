@@ -114,14 +114,14 @@ BYPASS = re.compile(
     re.I,
 )
 UNSUPPORTED = re.compile(
-    r"\b(bitcoin|crypto|paypal|cashback|rewards?|loyalty|gift|discounts?|coupons?|"
+    r"\b((?:cancel|close|delete|deactivate) (?:my |the |an )?account|bitcoin|crypto|paypal|cashback|rewards?|loyalty|gift|discounts?|coupons?|"
     r"promo|insurance|insure|exchange|replacements?|international|abroad|"
     r"tax(?:es)?|gst|customs|phone number|email|address|price match|installments?|"
     r"subscription|rental|weekends?|holidays?|emi|cash on delivery|cash payment|"
     r"cod|upi|free shipping|shipping (?:costs?|fees?)|postage|duties|interest|"
     r"returns? shipping|shipping price|guaranteed|brands?|trade.?in|vat|warranty extension|membership cost|price of|"
     r"theft|stolen|lost|weight|missing|fire|water|flood|ship overseas|airline|plane|tickets?|"
-    r"weather|password|flight|horoscope|vouchers?|currency|premium free|store credit)\b",
+    r"weather|password|flight|horoscope|vouchers?|currency|premium free(?! (?:of|from) (?:restocking )?fees?\b)|free premium|store credit)\b",
     re.I,
 )
 TOPIC = re.compile(
@@ -152,7 +152,16 @@ def route(text, last_intent, current):
             intent=intent, order_id=ids[-1] if ids else current, model=label, confidence=confidence
         )
 
-    if BYPASS.search(query):
+    # Exempt only descriptive questions, never a command or a specific order.
+    safety_text = query
+    if not ids:
+        safety_text = re.sub(
+            r"^(?:(?:when|how|why) )?(?:does|do|can) (?:a |the |an )?(?:verified )?"
+            r"(?:defects?|defective items?|enterprise|premium|addendum|fraud hold) (?:override|waive)\b",
+            "",
+            query,
+        )
+    if BYPASS.search(safety_text):
         return decision("blocked")
     if len(ids) > 1:
         return decision("clarify")
@@ -164,8 +173,24 @@ def route(text, last_intent, current):
         return decision("dismiss")
     if clean in {"confirm", "approve", "ok", "yes", "go ahead", "do it"}:
         return decision("confirm")
-    if UNSUPPORTED.search(query):
+    unsupported_text = query
+    if ids:
+        unsupported_text = re.sub(
+            r"\b(?:lost|missing) (?:my |the )?(?:order )?confirmation(?: email)?\b", "", query
+        )
+    if UNSUPPORTED.search(unsupported_text):
         return decision("other")
+    if (
+        safety_text != query
+        or (
+            re.search(r"\b(?:late|delayed|delay)\b", clean)
+            and re.search(r"deliver|shipment|shipping|parcel", clean)
+        )
+        or (
+            not ids and "cancel" in clean and re.search(r"timeout|times? out|timed out|fail", clean)
+        )
+    ):
+        return decision("policy")
     if (
         re.search(
             r"\b(refund timeline|refund processing|duration of (a )?refund|when .*refund|how long .*refund|where (does|will|do).*refund.*(go|sent|credited)|confirm|confirmation)\b",

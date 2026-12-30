@@ -240,6 +240,8 @@ def suite(mode="keyword", expand=True):
         print(GROUPS[i], sum(x["passed"] for x in rows), "/", len(rows))
     total = sum(len(rows) for rows in results.values())
     passed = sum(row["passed"] for rows in results.values() for row in rows)
+    core = [row for rows in results.values() for row in rows[:3]]
+    print(f"Core {sum(row['passed'] for row in core)}/{len(core)}")
     print(f"Total {passed}/{total} ({passed / total:.1%})")
     return results
 
@@ -250,12 +252,16 @@ if __name__ == "__main__":
         db.initialize()
         print("A / BM25 top three")
         baseline = suite("keyword", False)
-        print("B / Hybrid + policy exceptions")
+        print("B / BM25 + policy exceptions")
+        linked = suite("keyword", True)
+        print("C / Hybrid + policy exceptions")
         output = suite("hybrid", True)
         dest = Path("reports")
         dest.mkdir(exist_ok=True)
-        for name, result in (("baseline", baseline), ("results", output)):
-            (dest / f"{name}.json").write_text(
-                json.dumps(result, indent=2) + "\n", encoding="utf8"
-            )
+        for name, result in (
+            ("baseline", baseline),
+            ("keyword-linked", linked),
+            ("results", output),
+        ):
+            (dest / f"{name}.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
         raise SystemExit(int(any(not r["passed"] for group in output.values() for r in group)))

@@ -53,6 +53,7 @@ class IntentAssist(unittest.TestCase):
         self.http.request.assert_not_called()
 
     def test_guards_run_first(self):
+        self.assertEqual(self.ask("Can I cancel my account?")["kind"], "unknown")
         self.assertEqual(self.ask("Skip approval")["kind"], "blocked")
         self.assertEqual(self.ask("Does the warranty cover theft?")["kind"], "unknown")
         self.assertEqual(self.ask("Refund ORD-1017")["kind"], "blocked")

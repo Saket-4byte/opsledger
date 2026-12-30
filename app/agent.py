@@ -113,7 +113,14 @@ def turn(sid, message, chaos=False, mode="hybrid", expand=True, *, use_gemini=Fa
                 search["selected"] = ids
             if not ids:
                 return escalate("No supporting section")
-            summary, citation = policy.answer(topic, ids)
+            try:
+                summary, citation = policy.answer(topic, ids)
+            except policy.UnclearDelivery:
+                topic = None
+                return reply(
+                    "clarify",
+                    "Please check the delivery date and resend your question with one valid date. The demo date is 30 December 2026.",
+                )
             return reply("policy", summary, ids, summary_source=citation)
         if intent == "other":
             return escalate("Outside policy coverage")

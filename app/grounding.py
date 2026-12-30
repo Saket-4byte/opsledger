@@ -1,7 +1,6 @@
 """Reject unsupported response text, swapped sources and inconsistent monetary fields."""
 
-import re
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
 from . import policy, tools
@@ -50,15 +49,21 @@ def summary_supported(query, ids, text, source):
             "cannot receive an automatic refund" in evidence
             and text == "A fraud hold takes priority over refund exceptions."
         )
-    if source == "defects.1":
+    delivered, age = policy.delivery_context(q)
+    if source == "shipping.2":
         return (
-            "through day 45" in evidence
-            and text == "Verified defects have a separate return window."
+            "late shipment alone does not authorize an automatic refund" in evidence
+            and text == "Late delivery alone does not qualify for an automatic refund."
         )
-    ages = re.findall(r"\bday (\d{1,3})\b|\b(\d{1,3}) days ago", q)
-    if not ages:
+    if source == "defects.1":
+        expected = (
+            "The verified defect return window ends on day 45. This request is outside it."
+            if policy.defect_expired(q, age)
+            else "Verified defects have a separate return window."
+        )
+        return "through day 45" in evidence and text == expected
+    if age is None:
         return False
-    age = int("".join(ages[-1]))
     if age > 30:
         return (
             source == "refunds.1"
@@ -74,12 +79,11 @@ def summary_supported(query, ids, text, source):
         )
     if "premium" not in q or "enterprise" in q or "addendum.1" not in ids:
         return False
-    if "days ago" not in q and "december 2026" not in q:
+    if delivered is None:
         return (
             source == "addendum.1"
             and text == "The delivery date determines which Premium rule applies."
         )
-    delivered = TODAY - timedelta(days=age) if "days ago" in q else tools.EFFECTIVE
     extended = delivered >= tools.EFFECTIVE
     if age <= (21 if extended else 14):
         return (

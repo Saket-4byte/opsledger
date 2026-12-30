@@ -3,7 +3,7 @@
 import math
 import re
 from collections import Counter
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -104,10 +104,14 @@ def _related(query, hits, expand=True):
         return ["fraud.1"]
     if has("warranty|repair|manufacturing|accidental"):
         return ["warranty.1"]
+    if has(r"\b(?:late|delay|delayed)\b") and has("deliver|shipment|shipping|parcel"):
+        return ["shipping.2"]
     if has("approval|confirm|twice|duplicate|notes"):
         return ["approval.2" if has("notes") else "approval.1"]
     if has("cancel|after dispatch|before dispatch") and not has("shipping|delivery"):
-        return ["cancellation.1"] + (["cancellation.2"] if has("fail|timeout") else [])
+        return ["cancellation.1"] + (
+            ["cancellation.2"] if has("fail|timeout|times? out|timed out") else []
+        )
     if (
         has("refund")
         and has(
@@ -142,6 +146,7 @@ def _related(query, hits, expand=True):
 # synonyms are allowed, but an unsupported qualifier requires staff review.
 VOCABULARY = set(re.findall("[a-z]+", " ".join(CORPUS).lower())) | set(
     """
+cancelled canceled cancelling canceling times out timeout timed restored delayed shipment overrides
 a about above accept accidental according account accounts addendum affect after ago all
 allow allowed am amount an and any anything applicable applied applies apply applying
 approval april are areas around arrival arrive arrives as ask asking at august available
@@ -194,23 +199,71 @@ def resolve(query, hits, expand=True):
     return ids
 
 
+MONTHS = (
+    "january february march april may june july august september october november december".split()
+)
+CALENDAR = re.compile(
+    r"\b(?:(\d{1,2})\s+(" + "|".join(MONTHS) + r")\s+(\d{4})|(\d{4}-\d{2}-\d{2}))\b"
+)
+
+
+class UnclearDelivery(ValueError):
+    pass
+
+
+def delivery_context(query):
+    """Day N is a hypothetical age. N days ago is relative to the demo clock."""
+    # Normalise month-first input before comparing absolute and relative dates.
+    query = re.sub(r"\b(" + "|".join(MONTHS) + r") (\d{1,2}),? (\d{4})\b", r"\2 \1 \3", query)
+    dates = set()
+    try:
+        for day, month, year, iso in CALENDAR.findall(query):
+            dates.add(
+                date.fromisoformat(iso)
+                if iso
+                else date(int(year), MONTHS.index(month) + 1, int(day))
+            )
+    except ValueError as exc:
+        raise UnclearDelivery from exc
+    for age in re.findall(r"\b(\d{1,4}) days? ago\b", query):
+        dates.add(TODAY - timedelta(days=int(age)))
+    if len(dates) > 1 or any(d > TODAY for d in dates):
+        raise UnclearDelivery
+    delivered = next(iter(dates), None)
+    days = re.findall(r"\bday (\d{1,4})\b", query)
+    age = int(days[-1]) if days else (TODAY - delivered).days if delivered else None
+    return delivered, age
+
+
+def defect_expired(query, age):
+    # "After 45 days" excludes day 45, which is still covered.
+    after = re.search(r"\bafter (\d{1,4}) days?\b", query)
+    return (age is not None and age > 45) or (after is not None and int(after[1]) >= 45)
+
+
 def answer(query, ids):
     """Explain a clear fee scenario. Leave ambiguous dates to the cited conditions."""
     q = query.lower()
-    # Only use a definite date or elapsed age. "After 14 days" is not an exact age.
-    elapsed = re.findall(r"(?:on )?day (\d{1,3})\b|\b(\d{1,3}) days ago", q)
-    if elapsed and set(ids) <= {"addendum.1", "tiers.2", "refunds.2", "refunds.1", "tiers.1"}:
-        age = int("".join(elapsed[-1]))
+    delivered, age = delivery_context(q)
+    if ids[0] == "shipping.2":
+        return "Late delivery alone does not qualify for an automatic refund.", ids[0]
+    if ids[0] == "defects.1" and defect_expired(q, age):
+        return "The verified defect return window ends on day 45. This request is outside it.", ids[
+            0
+        ]
+    if age is not None and set(ids) <= {
+        "addendum.1",
+        "tiers.2",
+        "refunds.2",
+        "refunds.1",
+        "tiers.1",
+    }:
         if age > 30 and "refunds.1" in ids:
             return "The ordinary return window has closed.", "refunds.1"
         if "tiers.1" in ids and "enterprise" in q and "premium" not in q:
             return "Enterprise customers are exempt from the fee.", "tiers.1"
         if "premium" in q and "enterprise" not in q and "addendum.1" in ids and "refunds.2" in ids:
-            if "days ago" in q:
-                delivered = TODAY - timedelta(days=age)
-            elif "december 2026" in q:
-                delivered = EFFECTIVE
-            else:
+            if delivered is None:
                 return "The delivery date determines which Premium rule applies.", "addendum.1"
             if age <= fee_free_days("Premium", delivered):
                 return (
