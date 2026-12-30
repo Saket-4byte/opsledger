@@ -1667,3 +1667,20 @@ tbody tr.selected {
   display: block;
   margin: 0 0 8px;
 }
+
+#recovery {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-left: 3px solid var(--green);
+  background: var(--paper);
+  padding: 10px 16px;
+  margin-bottom: 12px;
+}
+#retry {
+  flex: none;
+}
+main:has(#recovery:not([hidden])) .dot {
+  background: #bc752e;
+}

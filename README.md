@@ -1,5 +1,9 @@
 # OpsLedger
 
+**[Open the live demo](https://opsledger-ntrk.onrender.com/)** · [Service health](https://opsledger-ntrk.onrender.com/health)
+
+No login or API key is needed. After 15 minutes of inactivity, the free Render instance may take about a minute to start. If Render shows a temporary 502 page, wait a minute and refresh. Once the desk loads, it retries the connection automatically. A restart resets the synthetic ledger. The app never automatically resends a refund confirmation.
+
 A support desk for answering policy questions and processing refunds against a synthetic order ledger. Each visitor gets an isolated SQLite dataset with 40 orders. The demo business date is fixed at **30 December 2026** so the same order always exercises the same rule.
 
 ## Try a ticket

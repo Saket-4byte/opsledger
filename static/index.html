@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>OpsLedger · Support desk</title>
     <link rel="icon" href="/static/mark.svg?v=4" type="image/svg+xml" />
-    <link rel="stylesheet" href="/static/style.css?v=5" />
-    <script src="/static/desk.js?v=5" defer></script>
+    <link rel="stylesheet" href="/static/style.css?v=6" />
+    <script src="/static/desk.js?v=6" defer></script>
   </head>
   <body>
     <header>
@@ -50,6 +50,10 @@
       </nav>
     </header>
     <main class="wrap">
+      <div id="recovery" role="status" aria-live="polite">
+        <span id="recoveryText">Connecting to the support desk…</span>
+        <button id="retry" class="outline" data-icon="refresh" hidden>Try again</button>
+      </div>
       <div id="notice" hidden aria-live="polite"></div>
       <div class="layout">
         <section class="card assistant">

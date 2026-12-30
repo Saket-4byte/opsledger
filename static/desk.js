@@ -90,29 +90,57 @@ function toast(text) {
 }
 function lock(value) {
   busy = value;
+  const unavailable = !$("retry").hidden;
   for (const id of ["new", "refresh", "chaos", "send"])
-    $(id).disabled = value || !desk;
+    $(id).disabled = value || !desk || unavailable;
   $("send").disabled ||= !$("query").value.trim();
   document
     .querySelectorAll(".sample,.approve")
-    .forEach((b) => (b.disabled = value || !desk));
+    .forEach((b) => (b.disabled = value || !desk || unavailable));
 }
-async function api(path, body) {
-  const res = await fetch("/api/" + path, {
-    method: body ? "POST" : "GET",
-    headers: { "Content-Type": "application/json", "X-Session": sid || "" },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    if (res.status === 401) sessionStorage.removeItem("ops-session");
-    throw Error(
-      typeof data.detail === "string"
-        ? data.detail
-        : "Request declined. Check the inputs.",
-    );
+class RequestError extends Error {
+  constructor(message, status = 0) {
+    super(message);
+    this.status = status;
+    this.temporary = [0, 408, 502, 503, 504].includes(status);
   }
-  return data;
+}
+
+// Send once. Only the session bootstrap and ledger read below may be retried.
+async function api(path, body) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch("/api/" + path, {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json", "X-Session": sid || "" },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+    // A waking host can serve HTML even when the status is 200.
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new RequestError(
+        typeof data?.detail === "string"
+          ? data.detail
+          : "The service could not complete the request.",
+        res.status,
+      );
+    }
+    if (
+      !data ||
+      (path === "session" && !data.sid) ||
+      (path === "ledger" && !Array.isArray(data.orders))
+    ) {
+      throw new RequestError("Waiting for the support desk.");
+    }
+    return data;
+  } catch (e) {
+    if (e instanceof RequestError) throw e;
+    throw new RequestError("Connection interrupted.");
+  } finally {
+    clearTimeout(timer);
+  }
 }
 function showProvider() {
   $("provider").textContent = !desk?.gemini
@@ -359,14 +387,6 @@ $("next").onclick = () => {
   page++;
   renderList();
 };
-$("refresh").onclick = async () => {
-  try {
-    await reload();
-    toast("Ledger refreshed");
-  } catch (e) {
-    toast(e.message);
-  }
-};
 function describe(order, quote) {
   const box = el("div", "info");
   box.append(
@@ -571,7 +591,7 @@ function invalidate() {
   document.querySelectorAll(".approve").forEach((b) => b.remove());
 }
 function openApproval() {
-  if (!active || busy) return;
+  if (!active || busy || !$("retry").hidden) return;
   const {
     order,
     approval: { quote: q, key, chaos: mode },
@@ -717,7 +737,7 @@ function display(data) {
 }
 async function send(raw) {
   const text = raw.trim();
-  if (!text || busy || !desk) return;
+  if (!text || busy || !desk || !$("retry").hidden) return;
   $("welcome").hidden = true;
   $("query").value = "";
   $("query").style.cssText = "";
@@ -736,14 +756,19 @@ async function send(raw) {
     record(text, data);
     display(data);
   } catch (e) {
+    invalidate();
+    if ((e.temporary || e.status === 401) && !$("query").value)
+      $("query").value = text;
     display({ message: e.message });
+    loader.remove();
+    await recover(e);
   } finally {
     loader.remove();
     lock(false);
   }
 }
 async function confirmRefund(key) {
-  if (!active || busy) return;
+  if (!active || busy || !$("retry").hidden) return;
   lock(true);
   try {
     const activeOrder = active.approval.quote.order_id;
@@ -764,9 +789,13 @@ async function confirmRefund(key) {
       renderList();
     }
   } catch (e) {
+    invalidate();
     display({
-      message: e.message + " Refresh the ledger to check the result.",
+      message:
+        e.message +
+        " Check the ledger before retrying. No confirmation was resent.",
     });
+    await recover(e);
   } finally {
     lock(false);
   }
@@ -790,6 +819,7 @@ $("new").onclick = async () => {
     $("query").style.cssText = "";
   } catch (e) {
     toast(e.message);
+    await recover(e);
   } finally {
     lock(false);
   }
@@ -811,23 +841,97 @@ $("query").onkeydown = (e) => {
     send(e.target.value);
   }
 };
-async function start() {
+function resetSession() {
+  sid = null;
+  desk = null;
+  sessionStorage.removeItem("ops-session");
+  sessionStorage.removeItem("ops-reviews");
+  notices = [];
+  invalidate();
+  closeDialog();
+  waiting = false;
+  selected = null;
+  historyLog = [];
+  ticketStats.current = null;
+  $("trace").classList.remove("fresh");
+  $("rows").replaceChildren();
+  $("events").replaceChildren();
+  $("inbox").disabled = true;
+  $("range").textContent = "";
+  for (const id of ["orders", "refunds"])
+    $(id).querySelector("span").textContent = "–";
+  $("badge").textContent = "–";
+  switchTab("orders");
+  const welcome = $("welcome");
+  $("stream").replaceChildren(welcome);
+  welcome.hidden = false;
+}
+
+function connectionMessage(message, offline = false) {
+  $("connection").textContent = offline ? "Offline" : "Connecting";
+  $("recovery").hidden = false;
+  $("recoveryText").textContent = message;
+  $("retry").hidden = !offline;
+}
+
+async function connect(expired = false) {
+  if (busy) return;
   lock(true);
+  if (expired) resetSession();
+  connectionMessage("Connecting to the support desk…");
+  const deadline = Date.now() + 90000;
+  let retries = 0;
   try {
-    if (!sid) {
-      sid = (await api("session", {})).sid;
-      sessionStorage.setItem("ops-session", sid);
+    while (true) {
+      try {
+        if (!sid) {
+          sid = (await api("session", {})).sid;
+          sessionStorage.setItem("ops-session", sid);
+        }
+        await reload();
+        $("recovery").hidden = true;
+        if (expired)
+          toast(
+            "Previous demo expired. A fresh ledger is ready. No action was replayed.",
+          );
+        else if (retries) toast("Connected. Ledger refreshed.");
+        return;
+      } catch (e) {
+        if (e.status === 401 && sid && !expired) {
+          expired = true;
+          resetSession();
+          continue;
+        }
+        const delay = Math.min(1000 * 2 ** retries, 10000);
+        if (!e.temporary || retries >= 10 || Date.now() + delay > deadline) {
+          connectionMessage(
+            "Unable to load the ledger. Check your connection and try again.",
+            true,
+          );
+          return;
+        }
+        retries++;
+        connectionMessage(
+          "The service may be waking up. Retrying in " +
+            delay / 1000 +
+            " seconds…",
+        );
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
     }
-    await reload();
-  } catch (e) {
-    if (sid && !sessionStorage.getItem("ops-session")) {
-      sid = null;
-      return start();
-    }
-    $("connection").textContent = "Offline";
-    toast("Connection failed. Refresh to try again.");
   } finally {
     lock(false);
   }
 }
-start();
+
+async function recover(error) {
+  if (error.status !== 401 && !error.temporary) return;
+  lock(false);
+  await connect(error.status === 401);
+}
+$("retry").onclick = () => connect();
+$("refresh").onclick = () => connect();
+window.addEventListener("online", () => {
+  if (!$("retry").hidden) connect();
+});
+connect();
