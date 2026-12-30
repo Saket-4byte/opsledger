@@ -1,4 +1,8 @@
 "use strict";
+// The Docker app and local development keep using their own origin.
+const backend = location.origin === "https://opsledger-desk.onrender.com"
+  ? "https://opsledger-ntrk.onrender.com"
+  : "";
 const $ = (id) => document.getElementById(id);
 const paths = {
   grid: "M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z",
@@ -111,9 +115,12 @@ async function api(path, body) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const res = await fetch("/api/" + path, {
+    const res = await fetch(backend + (path === "health" ? "/health" : "/api/" + path), {
+      credentials: "omit",
       method: body ? "POST" : "GET",
-      headers: { "Content-Type": "application/json", "X-Session": sid || "" },
+      headers: path === "health" ? {} : {
+        "Content-Type": "application/json", "X-Session": sid || "",
+      },
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
@@ -129,6 +136,7 @@ async function api(path, body) {
     }
     if (
       !data ||
+      (path === "health" && data.ready !== true) ||
       (path === "session" && !data.sid) ||
       (path === "ledger" && !Array.isArray(data.orders))
     ) {
@@ -878,12 +886,18 @@ async function connect(expired = false) {
   if (busy) return;
   lock(true);
   if (expired) resetSession();
-  connectionMessage("Connecting to the support desk…");
-  const deadline = Date.now() + 90000;
+  connectionMessage("Preparing your support workspace… First visits may take about a minute.");
+  const deadline = Date.now() + 120000;
   let retries = 0;
+  // A simple GET can wake the host even before it accepts CORS preflight.
+  let checkHealth = Boolean(backend);
   try {
     while (true) {
       try {
+        if (checkHealth) {
+          await api("health");
+          checkHealth = false;
+        }
         if (!sid) {
           sid = (await api("session", {})).sid;
           sessionStorage.setItem("ops-session", sid);
@@ -903,7 +917,7 @@ async function connect(expired = false) {
           continue;
         }
         const delay = Math.min(1000 * 2 ** retries, 10000);
-        if (!e.temporary || retries >= 10 || Date.now() + delay > deadline) {
+        if (!e.temporary || retries >= 15 || Date.now() + delay > deadline) {
           connectionMessage(
             "Unable to load the ledger. Check your connection and try again.",
             true,
@@ -912,9 +926,7 @@ async function connect(expired = false) {
         }
         retries++;
         connectionMessage(
-          "The service may be waking up. Retrying in " +
-            delay / 1000 +
-            " seconds…",
+          "The demo server is starting or temporarily unavailable. Retrying automatically…",
         );
         await new Promise((resolve) => setTimeout(resolve, delay));
       }

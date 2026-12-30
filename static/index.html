@@ -3,10 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://opsledger-ntrk.onrender.com; object-src 'none'; base-uri 'none'" />
     <title>OpsLedger · Support desk</title>
     <link rel="icon" href="/static/mark.svg?v=4" type="image/svg+xml" />
-    <link rel="stylesheet" href="/static/style.css?v=6" />
-    <script src="/static/desk.js?v=6" defer></script>
+    <link rel="stylesheet" href="/static/style.css?v=7" />
+    <script src="/static/desk.js?v=7" defer></script>
   </head>
   <body>
     <header>
@@ -51,7 +52,7 @@
     </header>
     <main class="wrap">
       <div id="recovery" role="status" aria-live="polite">
-        <span id="recoveryText">Connecting to the support desk…</span>
+        <span id="recoveryText">Preparing your support workspace…</span>
         <button id="retry" class="outline" data-icon="refresh" hidden>Try again</button>
       </div>
       <div id="notice" hidden aria-live="polite"></div>

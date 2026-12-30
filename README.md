@@ -1,8 +1,8 @@
 # OpsLedger
 
-**[Open the live demo](https://opsledger-ntrk.onrender.com/)** · [Service health](https://opsledger-ntrk.onrender.com/health)
+**[Open the live demo](https://opsledger-desk.onrender.com/)** · [Service health](https://opsledger-ntrk.onrender.com/health)
 
-No login or API key is needed. After 15 minutes of inactivity, the free Render instance may take about a minute to start. If Render shows a temporary 502 page, wait a minute and refresh. Once the desk loads, it retries the connection automatically. A restart resets the synthetic ledger. The app never automatically resends a refund confirmation.
+No login or API key is needed. After 15 minutes of inactivity, the free Render instance may take about a minute to start. The static desk loads independently and retries automatically while the API wakes up. If the connection times out, select **Try again**. A restart resets the synthetic ledger. The app never automatically resends a refund confirmation.
 
 A support desk for answering policy questions and processing refunds against a synthetic order ledger. Each visitor gets an isolated SQLite dataset with 40 orders. The demo business date is fixed at **30 December 2026** so the same order always exercises the same rule.
 
@@ -104,7 +104,9 @@ The only accepted results are `refund`, `lookup` and `other`. A refund suggestio
 
 ## Hosting and limits
 
-[Deploy this repository to Render](https://render.com/deploy?repo=https://github.com/Saket-4byte/opsledger) to create a single Docker web service. Review the free plan and region before applying. The container listens on `PORT` and exposes `/health`. The desk uses the public service root URL. No login is required in the app.
+[Deploy this repository to Render](https://render.com/deploy?repo=https://github.com/Saket-4byte/opsledger) to create a single Docker web service. Review the free plan and region before applying. The container listens on `PORT` and exposes `/health`. The Docker service also serves a same-origin copy of the desk.
+
+The hosted demo uses a separate Render static site at `https://opsledger-desk.onrender.com`. Its build command is `mkdir -p public && cp -R static public/static && cp static/index.html public/index.html` with publish directory `public`. Only that origin uses the remote API. For a different split deployment, update the exact origins in `app/main.py`, `static/desk.js` and the connection policy in `static/index.html`. No login is required in the app.
 
 - The demo runs a local intent model and extractive policy search. External classification is optional. It supports a limited English vocabulary and can abstain on unfamiliar wording.
 - Shipments and payments are simulated with real SQLite writes. Reconciliation assumes an authoritative local ledger. A remote gateway would need its own durable idempotency and reconciliation protocol.

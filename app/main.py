@@ -3,6 +3,7 @@ import sqlite3
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
@@ -29,14 +30,24 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+DESK_ORIGIN = "https://opsledger-desk.onrender.com"
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[DESK_ORIGIN],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-Session"],
+)
 app.mount("/static", StaticFiles(directory=policy.ROOT / "static"), name="static")
 
 
 @app.middleware("http")
 async def headers(request, call_next):
     if request.method == "POST":
-        if request.headers.get("sec-fetch-site") == "cross-site":
-            return JSONResponse({"detail": "Same-site requests only."}, 403)
+        if (
+            request.headers.get("sec-fetch-site") == "cross-site"
+            and request.headers.get("origin") != DESK_ORIGIN
+        ):
+            return JSONResponse({"detail": "Untrusted request origin."}, 403)
         if int(request.headers.get("content-length", "0")) > 4096:
             return JSONResponse({"detail": "Request too large."}, 413)
     response = await call_next(request)
