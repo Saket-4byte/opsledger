@@ -85,3 +85,45 @@ The only accepted results are `refund`, `lookup` and `other`. A refund suggestio
 - SQLite is suitable here for one instance. Stale demo sessions are cleaned up on new session creation after 24 hours of inactivity. [Render's free filesystem](https://render.com/docs/free#local-files-lost-on-redeploy) resets on restart, redeploy or spin-down. The next visit seeds fresh data.
 
 ## Post-mortem
+
+During the [initial evaluation](reports/first-run.json), **13 out of 15 test cases passed**. Two issues were identified and resolved.
+
+### 1. Order cancellation
+
+**What went wrong**
+
+While testing `Cancel ORD-1040`, the assistant dismissed the cancellation request instead of asking for approval. This resulted in a `KeyError('approval')`.
+
+**Why it happened**
+
+After extracting the order ID, the classifier was left with the word `cancel` and assumed that the user wanted to end the interaction.
+
+**How I fixed it**
+
+I modified [`app/language.py`](app/language.py) by adding a `not ids` condition so that `cancel` is interpreted as a request to end the interaction only when no order ID is specified.
+
+**Result**
+
+The assistant correctly requested approval for cancellation. When the simulated refund timed out, the shipment was restored to its original `Packed` status, and the issue was escalated for human review.
+
+### 2. Unsupported warranty question
+
+**What went wrong**
+
+I asked, “Does the warranty cover theft?” The assistant returned a general warranty policy that contained no information about theft.
+
+**Why it happened**
+
+The system recognised the keyword `warranty` but failed to identify that the specific question was outside the available policy coverage.
+
+**How I fixed it**
+
+I updated the `UNSUPPORTED` regular expression in [`app/language.py`](app/language.py) to recognise terms such as `theft`, `stolen` and `lost` before policy retrieval.
+
+**Result**
+
+The assistant acknowledged that it had insufficient information to answer the question and escalated it for human review.
+
+### Final evaluation
+
+Both issues were resolved. The evaluation suite was expanded to 35 test cases, and [**all 35 passed in the final configuration**](reports/results.json).
