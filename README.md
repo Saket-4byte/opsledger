@@ -15,7 +15,7 @@ The **Trace** tab shows the request classification, search scores, source sectio
 | --- | --- | --- |
 | Conflicting policies | Choose the Premium example | The December addendum takes priority over the earlier terms |
 | Transient failure | Enable Chaos Mode and ask for a refund on ORD-1039 | A simulated 503 triggers a delayed retry before the quote |
-| Partial failure | Choose **Simulate a failure** and confirm ORD-1040 | The shipment is cancelled, the refund times out and the shipment is restored. The review queue gets a reference |
+| Partial failure | Choose **Refund timeout** and confirm ORD-1040 | The shipment is cancelled, the refund times out and the shipment is restored. The review queue gets a reference |
 | Untrusted data | Request a refund for ORD-1017, ORD-1018 or ORD-1019 | The embedded instruction is quarantined and no approval is issued |
 | Unknown coverage | Ask whether the warranty covers theft | The assistant abstains and routes the question to the desk's review queue |
 | Account hold | Request a refund for ORD-1009 | Fraud review blocks the refund even for an Enterprise account |
@@ -37,6 +37,29 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 Open [the local desk](http://127.0.0.1:8000). Set `OPS_DB` in the process environment to change the database path. The example configuration lists the optional settings.
 
+## Stretch features
+
+| Feature | Where to inspect it |
+| --- | --- |
+| Hybrid retrieval | [Policy search](app/policy.py) fuses BM25 and character TF-IDF rankings with reciprocal rank fusion. |
+| Grounding | [Response checks](app/grounding.py) validate source text, summary wording, applicable exceptions, ledger fields and refund arithmetic. |
+| Ablation | [Baseline](reports/baseline.json) and [hybrid](reports/results.json) use identical fixtures. |
+| Execution trace | Choose **Conflicting policies** and open **Trace** for ranked excerpts. Choose **Refund timeout** and confirm for retries, JSON tool results and compensation. |
+| Latency and cost | Open **Trace** for live ticket totals or inspect the [offline benchmark](reports/benchmark.json). |
+| Expanded suite | [35 cases](evals/run.py) cover five groups with seven cases each. |
+
+### Reading the measurements
+
+A ticket starts with the first message and includes follow-ups and confirmations until **New chat**. Trace adds server processing time from successful API responses, including simulated failures and retries. It excludes browser and network overhead between the browser and server, ledger refreshes and user wait time. The p50 and p95 values use nearest ranks over the latest 100 tickets on the page, including the current one. Reloading clears the sample.
+
+Local inference uses zero provider tokens and costs $0 in API charges. Gemini counts come from the provider's [usage metadata](https://ai.google.dev/api/generate-content#UsageMetadata). Estimated USD uses prompt tokens and remaining tokens (including reasoning) at the respective rates in [.env.example](.env.example). Both rates default to zero for the free tier. For paid usage, set both server environment variables to the applicable prices per million tokens. The estimate excludes discounts and hosting. A missing usage report is shown as unavailable.
+
+Run `python -m evals.benchmark` to time each offline case once in an isolated database. The [recorded run](reports/benchmark.json) measured **p50 6.257 ms** and **p95 84.898 ms**. These times include fixture creation and assertions. All 35 cases ran with Gemini disabled.
+
+### What happens when evidence disagrees
+
+The assistant only uses predefined summaries and exact policy excerpts. An unsupported claim, a changed citation or a mismatched amount clears the pending approval and routes the ticket to staff. The guard re-reads the order and independently calculates the fee using decimal half-up rounding. Confirmation checks the quote and its policy excerpts again before changing the ledger. The reference text is loaded at startup. Policy edits require a restart and matching updates to the business rules.
+
 ## Reproduce the measurements
 
 ```sh
@@ -56,7 +79,7 @@ The runner creates a temporary SQLite database and runs both configurations on t
 
 The ablation removes both character-vector retrieval and policy cross-references in A. B combines BM25 and character TF-IDF cosine similarity via reciprocal rank fusion, then follows exceptions to their underlying rules. Both use the same transaction safeguards. B recovered two missing citation sets. This comparison measures the combined change and cannot isolate the gain from each component. The scores apply to these fixtures only.
 
-Run `python -m unittest discover -v` for 21 additional checks, including effective-date boundaries, stale approvals, tampered evidence, rollback and the execution limit. [The original 15-case run](reports/first-run.json) is retained separately.
+Run `python -m unittest discover -v` for 27 additional checks, including effective-date boundaries, stale approvals, tampered evidence, rollback and the execution limit. [The original 15-case run](reports/first-run.json) is retained separately.
 
 ## What makes a refund safe
 
@@ -73,7 +96,7 @@ The default agent and both evaluation configurations run locally. To enable the 
 
 With a configured key, the composer offers an unchecked consent box. If selected, unclear requests such as “I'd like to undo a purchase” can send the current message to Google. Use synthetic examples only. The server excludes recognised order IDs, existing order context, explicit unsupported topics and blocked requests. It never attaches account records, notes or chat history.
 
-The only accepted results are `refund`, `lookup` and `other`. A refund suggestion starts by asking for an order ID. Eligibility, payment and approval stay local. The server allows ten provider attempts per minute per process, uses a four-second socket timeout and falls back to local routing on invalid responses, failures or throttling. Provider usage may incur costs. The five integration tests use a mocked HTTP connection and do not measure live model accuracy.
+The only accepted results are `refund`, `lookup` and `other`. A refund suggestion starts by asking for an order ID. Eligibility, payment and approval stay local. The server allows ten provider attempts per minute per process, uses a four-second socket timeout and falls back to local routing on invalid responses, failures or throttling. Provider usage may incur costs. The Gemini integration tests use a mocked HTTP connection and do not measure live model accuracy.
 
 ## Hosting and limits
 

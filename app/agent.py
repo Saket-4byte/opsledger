@@ -4,14 +4,12 @@ import re
 import secrets
 import time
 
-from . import gemini, policy, tools
+from . import gemini, grounding, policy, tools
 from .db import connect
 from .language import route
 from .workflow import Temporary503, Trace, lookup, session
 
-UNKNOWN = (
-    "I don’t know from the available policies. I’ve flagged this question for the support desk."
-)
+UNKNOWN = "I don’t know from the available policies. I’ve flagged this question for the support desk."
 
 
 def turn(sid, message, chaos=False, mode="hybrid", expand=True, *, use_gemini=False):
@@ -38,12 +36,19 @@ def turn(sid, message, chaos=False, mode="hybrid", expand=True, *, use_gemini=Fa
 
         def reply(kind, text, sources=(), **details):
             nonlocal pending
-            claims = [dict(policy.SECTIONS[k]) for k in sources]
-            if claims:
+            claims = [dict(policy.SECTIONS[k]) for k in sources if k in policy.SECTIONS]
+            if sources or kind == "policy" or "quote" in details:
                 with trace.step("Verify citations", sections=list(sources)) as event:
-                    event["verified"] = policy.grounded(claims)
+                    event["verified"] = grounding.verify(
+                        con, sid, oid, message, kind, text, sources, claims, details
+                    )
                     if not event["verified"]:
+                        event["status"] = "blocked"
                         pending = None
+                        for step in trace:
+                            step.pop("chunks", None)
+                            if step["step"] == "check_eligibility":
+                                step.pop("output", None)
                         return escalate("Evidence mismatch")
             # Only conversation metadata changes here. A new request voids a live quote.
             con.execute(
@@ -55,7 +60,9 @@ def turn(sid, message, chaos=False, mode="hybrid", expand=True, *, use_gemini=Fa
         def escalate(reason):
             # This console is the staff inbox. A handoff is a visible read-only card.
             with trace.step("Route to support desk", reason=reason):
-                return reply("unknown", UNKNOWN, handoff="Staff review", question=message)
+                return reply(
+                    "unknown", UNKNOWN, handoff="Staff review", question=message
+                )
 
         if (
             desk["topic"]
@@ -89,7 +96,9 @@ def turn(sid, message, chaos=False, mode="hybrid", expand=True, *, use_gemini=Fa
                     ["approval.1"],
                     approval=tools.Approval.model_validate_json(pending).model_dump(),
                 )
-            return reply("help", "There’s no pending refund. Which order should I check?")
+            return reply(
+                "help", "There’s no pending refund. Which order should I check?"
+            )
         if intent == "help":
             return reply(
                 "help",
@@ -110,7 +119,9 @@ def turn(sid, message, chaos=False, mode="hybrid", expand=True, *, use_gemini=Fa
             return escalate("Outside policy coverage")
         if not oid and decision.get("provider") == "Gemini":
             action = "check for a refund" if intent == "refund" else "look up"
-            return reply("need_id", f"Which order should I {action}? Send its order ID.")
+            return reply(
+                "need_id", f"Which order should I {action}? Send its order ID."
+            )
         if not oid:
             return reply(
                 "need_id",
@@ -128,7 +139,8 @@ def turn(sid, message, chaos=False, mode="hybrid", expand=True, *, use_gemini=Fa
         if not order:
             oid = None
             return reply(
-                "missing", "I couldn't find that order in this ledger. Please check the ID."
+                "missing",
+                "I couldn't find that order in this ledger. Please check the ID.",
             )
         info = {"order": order.model_dump()}
         if order.quarantined:
@@ -170,23 +182,23 @@ def turn(sid, message, chaos=False, mode="hybrid", expand=True, *, use_gemini=Fa
             quote = tools.check_eligibility(order)
             step["output"] = quote.model_dump()
         info["quote"] = quote.model_dump()
-        with trace.step("Retrieve applicable sections", method="Rule references") as event:
-            event["chunks"] = [dict(policy.SECTIONS[k], score=1.0) for k in quote.sources]
-        reasons = {
-            "existing": "This order already has a refund. Nothing more was paid.",
-            "hold": "This account needs a fraud review before a refund.",
-            "transit": "This order has already shipped. Please wait for delivery.",
-            "expired": "The applicable return window has closed.",
-            "cancel": "The shipment is still packed. Review the cancellation and full refund.",
-            "return": "This order qualifies for a refund. Review the amount before approving.",
-        }
+        with trace.step(
+            "Retrieve applicable sections", method="Rule references"
+        ) as event:
+            event["chunks"] = [
+                dict(policy.SECTIONS[k], score=1.0)
+                for k in quote.sources
+                if k in policy.SECTIONS
+            ]
         if quote.eligible:
-            ticket = tools.Approval(key=secrets.token_urlsafe(24), quote=quote, chaos=chaos)
+            ticket = tools.Approval(
+                key=secrets.token_urlsafe(24), quote=quote, chaos=chaos
+            )
             pending = ticket.model_dump_json()
             info["approval"] = ticket.model_dump()
         return reply(
             "quote" if quote.eligible else quote.reason,
-            reasons[quote.reason],
+            grounding.REASONS[quote.reason],
             quote.sources,
             **info,
         )

@@ -56,14 +56,18 @@ class Safeguards(unittest.TestCase):
     def test_approval_bound_to_current_quote(self):
         token = self.ask("Refund ORD-1001")["approval"]["key"]
         with db.connect(True) as con:
-            con.execute("UPDATE orders SET paid=8000 WHERE sid=? AND id='ORD-1001'", (self.sid,))
+            con.execute(
+                "UPDATE orders SET paid=8000 WHERE sid=? AND id='ORD-1001'", (self.sid,)
+            )
         with self.assertRaises(workflow.StaleApproval):
             workflow.approve(self.sid, token)
         self.assertIsNone(self.lookup().ref)
 
     def test_changes_rolled_back_on_unexpected_failure(self):
         token = self.ask("Cancel ORD-1007")["approval"]["key"]
-        with patch.object(workflow, "gateway", side_effect=RuntimeError("service down")):
+        with patch.object(
+            workflow, "gateway", side_effect=RuntimeError("service down")
+        ):
             with self.assertRaises(RuntimeError):
                 workflow.approve(self.sid, token)
         order = self.lookup("ORD-1007")
@@ -80,14 +84,18 @@ class Safeguards(unittest.TestCase):
             (31, 0, False),
         ]:
             delivery = (db.TODAY - timedelta(days=age)).isoformat()
-            q = tools.check_eligibility(order.model_copy(update={"delivered": delivery}))
+            q = tools.check_eligibility(
+                order.model_copy(update={"delivered": delivery})
+            )
             self.assertEqual((q.eligible, q.fee), (eligible, fee))
 
     def test_addendum_effective_date(self):
         order = self.lookup("ORD-1002")
         for day, fee in [(date(2026, 11, 30), 24990), (date(2026, 12, 1), 0)]:
             revised = order.model_copy(update={"delivered": day.isoformat()})
-            self.assertEqual(tools.check_eligibility(revised, day + timedelta(days=17)).fee, fee)
+            self.assertEqual(
+                tools.check_eligibility(revised, day + timedelta(days=17)).fee, fee
+            )
         self.assertEqual(tools.check_eligibility(self.lookup("ORD-1013")).fee, 0)
         self.assertEqual(tools.check_eligibility(self.lookup("ORD-1014")).fee, 62350)
 
@@ -112,6 +120,53 @@ class Safeguards(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 schema(**data)
 
+    def test_block_invented_summary_and_misplaced_source(self):
+        question = "Do Enterprise accounts pay a restocking fee on day 19?"
+        for candidate in [
+            ("A fee of 90% applies.", "tiers.1"),
+            ("Enterprise customers are exempt from the fee.", "refunds.2"),
+            ("The ordinary return window has closed.", "refunds.1"),
+        ]:
+            with patch.object(policy, "answer", return_value=candidate):
+                result = self.ask(question)
+            self.assertEqual(result["kind"], "unknown")
+            self.assertEqual(result["sources"], [])
+            self.assertNotIn(candidate[0], str(result))
+            self.assertNotIn("approval", result)
+
+    def test_block_balanced_but_wrong_refund(self):
+        quote = tools.check_eligibility(self.lookup()).model_copy(
+            update={"fee": 0, "refund": 500000}
+        )
+        with patch.object(tools, "check_eligibility", return_value=quote):
+            response = self.ask("Refund ORD-1001")
+        self.assertEqual(response["kind"], "unknown")
+        self.assertNotIn("quote", response)
+        self.assertNotIn("approval", response)
+        self.assertNotIn("approval", self.ask("confirm"))
+        self.assertIsNone(self.lookup().ref)
+
+    def test_local_ticket_and_replay_metrics(self):
+        from app.main import chat, confirm
+
+        reply = chat(Message(text="Refund ORD-1001"), self.sid)
+        payload = Confirm(key=reply["approval"]["key"])
+        first = confirm(payload, self.sid)
+        replay = confirm(payload, self.sid)
+        self.assertTrue(replay["replay"])
+        for item in (reply, first, replay):
+            self.assertEqual(item["metrics"]["tokens"], 0)
+            self.assertEqual(item["metrics"]["usd"], 0)
+            self.assertGreater(item["metrics"]["latency_ms"], 0)
+
+    def test_citation_changes_before_confirmation(self):
+        key = self.ask("Refund ORD-1001")["approval"]["key"]
+        with patch.dict(policy.SECTIONS["refunds.2"], text="Fee changed to 90%"):
+            with self.assertRaises(workflow.StaleApproval):
+                workflow.approve(self.sid, key)
+            self.assertNotIn("approval", self.ask("confirm"))
+        self.assertIsNone(self.lookup().ref)
+
     def test_changed_citation_abstains(self):
         claim = policy.SECTIONS["refunds.2"]
         with patch.dict(claim, text=claim["text"].replace("10%", "90%")):
@@ -134,11 +189,17 @@ class Safeguards(unittest.TestCase):
             "Does the 10% restocking fee apply to a Premium order delivered on 12 December 2026, 18 days ago?"
         )
         self.assertEqual(reply["sources"][0]["id"], "addendum.1")
-        self.assertIn("addendum.1", [s["id"] for s in self.ask("What about day 22?")["sources"]])
-        self.assertEqual(self.ask("When can I expect my refund?")["sources"][0]["id"], "refunds.3")
+        self.assertIn(
+            "addendum.1", [s["id"] for s in self.ask("What about day 22?")["sources"]]
+        )
+        self.assertEqual(
+            self.ask("When can I expect my refund?")["sources"][0]["id"], "refunds.3"
+        )
 
     def test_temporary_failure_cap(self):
-        with patch.object(tools, "lookup_order", side_effect=workflow.Temporary503) as mocked:
+        with patch.object(
+            tools, "lookup_order", side_effect=workflow.Temporary503
+        ) as mocked:
             self.assertTrue(self.ask("Refund ORD-1039")["handoff"])
             self.assertEqual(mocked.call_count, 3)
 

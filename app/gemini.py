@@ -8,6 +8,7 @@ import threading
 import time
 from collections import deque
 
+from .metrics import usage
 from .language import ORDER_ID, UNSUPPORTED
 
 LIMIT = 10
@@ -32,10 +33,11 @@ def reserve():
         return True
 
 
-def classify(text):
+def classify(text, event):
     model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
     if not re.fullmatch(r"gemini-[a-z0-9.-]+", model):
         return None
+    event["usage"] = usage(None)
     body = {
         "systemInstruction": {
             "parts": [
@@ -68,12 +70,23 @@ def classify(text):
         response = conn.getresponse()
         if response.status != 200:
             return None
-        candidate = json.loads(response.read(65536))["candidates"][0]
+        result = json.loads(response.read(65536))
+        if not isinstance(result, dict):
+            return None
+        event["usage"] = usage(result.get("usageMetadata"))
+        candidate = result["candidates"][0]
         if candidate["finishReason"] != "STOP":
             return None
         label = json.loads(candidate["content"]["parts"][0]["text"])
         return label if label in LABELS else None
-    except (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, TypeError):
+    except (
+        OSError,
+        http.client.HTTPException,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+    ):
         return None
     finally:
         conn.close()
@@ -90,7 +103,7 @@ def assist(text, local, trace):
     ):
         return None
     with trace.step("Gemini intent check") as event:
-        label = classify(text) if reserve() else None
+        label = classify(text, event) if reserve() else None
         event["output"] = label or "Local fallback"
         if not label:
             event["status"] = "fallback"

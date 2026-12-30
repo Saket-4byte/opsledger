@@ -5,7 +5,7 @@ import secrets
 import time
 from contextlib import contextmanager
 
-from . import tools
+from . import grounding, tools
 from .db import connect
 from .tools import Approval, Lookup, Receipt
 
@@ -134,7 +134,7 @@ def approve(sid, key):
         q = approval.quote
         with trace.step("Revalidate approval", order_id=q.order_id) as step:
             order = tools.lookup_order(con, sid, Lookup(order_id=q.order_id))
-            if not order or not q.eligible or tools.check_eligibility(order) != q:
+            if not q.eligible or not grounding.quote_supported(order, q):
                 raise StaleApproval
             step["output"] = q.model_dump()
         receipt = settle(con, sid, approval, trace)

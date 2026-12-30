@@ -185,7 +185,7 @@ $("help").onclick = () =>
       el(
         "p",
         "",
-        "Chaos Mode makes ORD-1039 temporarily unavailable and causes a refund timeout after cancelling ORD-1040. The trace shows what happened.",
+        "Chaos Mode makes ORD-1039 temporarily unavailable and causes a refund timeout after cancelling ORD-1040. Trace shows the steps, server time, API tokens and estimated cost. New chat starts a new ticket.",
       ),
       el(
         "p",
@@ -408,8 +408,94 @@ function inspect(order) {
     ],
   );
 }
+// A ticket spans successive chat and approval requests until New chat.
+const ticketStats = { tickets: [], current: null };
+function addMeasurement(m) {
+  if (!ticketStats.current) {
+    ticketStats.current = {
+      ms: 0,
+      tokens: 0,
+      usd: 0,
+      steps: 0,
+      pricing: "local",
+    };
+    ticketStats.tickets.push(ticketStats.current);
+    if (ticketStats.tickets.length > 100) ticketStats.tickets.shift();
+  }
+  const current = ticketStats.current;
+  current.steps++;
+  current.ms += m.latency_ms;
+  for (const key of ["tokens", "usd"]) {
+    current[key] =
+      current[key] == null || m[key] == null ? null : current[key] + m[key];
+  }
+  if (m.pricing !== "local") current.pricing = m.pricing;
+}
+function performancePanel() {
+  const { current, tickets } = ticketStats;
+  const box = el("section", "ticket-metrics");
+  const sorted = tickets.map((t) => t.ms).sort((a, b) => a - b);
+  const at = (p) => sorted[Math.ceil(p * sorted.length) - 1].toFixed(2) + " ms";
+  if (current) {
+    const cost =
+      current.usd == null
+        ? "Unavailable"
+        : current.usd === 0
+          ? "$0.00"
+          : "$" + current.usd.toFixed(10).replace(/0+$/, "");
+    box.append(
+      el(
+        "strong",
+        "",
+        "This ticket · " +
+          current.steps +
+          " request" +
+          (current.steps === 1 ? "" : "s"),
+      ),
+    );
+    const row = el("div", "totals");
+    for (const [title, value] of [
+      ["Server time", current.ms.toFixed(2) + " ms"],
+      ["API tokens", current.tokens ?? "Unavailable"],
+      ["Est. USD", cost],
+    ]) {
+      const item = el("span", "", title);
+      item.append(el("b", "", String(value)));
+      row.append(item);
+    }
+    box.append(
+      row,
+      el(
+        "small",
+        "",
+        current.usd == null
+          ? "Incomplete provider data or pricing"
+          : "Cost basis · " + current.pricing,
+      ),
+    );
+  }
+  box.append(
+    el("div", "percentiles", "p50 " + at(0.5) + "   ·   p95 " + at(0.95)),
+    el(
+      "small",
+      "",
+      sorted.length +
+        " ticket" +
+        (sorted.length === 1 ? "" : "s") +
+        " on this page · New chat starts another ticket",
+    ),
+  );
+  return box;
+}
+
 function record(label, data) {
-  historyLog.unshift({ label, trace: data.trace, replay: data.replay });
+  if (data.metrics) addMeasurement(data.metrics);
+  historyLog.unshift({
+    label,
+    trace: data.trace,
+    replay: data.replay,
+    metrics: data.metrics,
+  });
   historyLog = historyLog.slice(0, 24);
   if (tab === "trace") renderTrace();
   else $("trace").classList.add("fresh");
@@ -417,6 +503,7 @@ function record(label, data) {
 function renderTrace() {
   const area = $("events");
   area.replaceChildren();
+  if (ticketStats.tickets.length) area.append(performancePanel());
   if (!historyLog.length)
     area.append(
       el(
@@ -425,8 +512,19 @@ function renderTrace() {
         "Send a message to inspect tool calls, evidence, retries and timing.",
       ),
     );
-  historyLog.forEach(({ label, trace, replay }) => {
+  historyLog.forEach(({ label, trace, replay, metrics }) => {
     area.append(el("h4", "", label + (replay ? " · replayed receipt" : "")));
+    if (metrics)
+      area.append(
+        el(
+          "small",
+          "request-time",
+          metrics.latency_ms.toFixed(2) +
+            " ms · " +
+            (metrics.tokens ?? "Unknown") +
+            " API tokens",
+        ),
+      );
     trace.forEach(({ step, ms, status, ...data }) => {
       const node = el(
         "details",
@@ -682,6 +780,7 @@ $("new").onclick = async () => {
     waiting = false;
     selected = null;
     historyLog = [];
+    ticketStats.current = null;
     $("trace").classList.remove("fresh");
     switchTab("orders");
     const welcome = $("welcome");

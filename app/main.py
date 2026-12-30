@@ -9,6 +9,7 @@ from pydantic import Field
 
 from . import agent, db, gemini, policy, workflow
 from .tools import Strict
+from .metrics import measured
 
 
 class Message(Strict):
@@ -49,12 +50,16 @@ async def headers(request, call_next):
 
 @app.exception_handler(workflow.StaleApproval)
 async def expired(request, exc):
-    return JSONResponse({"detail": "Approval expired. Please request a new quote."}, 409)
+    return JSONResponse(
+        {"detail": "Approval expired. Please request a new quote."}, 409
+    )
 
 
 @app.exception_handler(workflow.SessionExpired)
 async def unavailable(request, exc):
-    return JSONResponse({"detail": "Demo expired. Refresh to start a fresh ledger."}, 401)
+    return JSONResponse(
+        {"detail": "Demo expired. Refresh to start a fresh ledger."}, 401
+    )
 
 
 @app.exception_handler(sqlite3.Error)
@@ -62,7 +67,8 @@ async def unavailable(request, exc):
 async def failed(request, exc):
     logging.exception("Request failed")
     return JSONResponse(
-        {"detail": "The transaction rolled back. Check the ledger before retrying."}, 503
+        {"detail": "The transaction rolled back. Check the ledger before retrying."},
+        503,
     )
 
 
@@ -105,12 +111,18 @@ def ledger(x_session: str = Header()):
 def chat(message: Message, x_session: str = Header()):
     if not message.text.strip():
         raise HTTPException(422, "Enter a question.")
-    return agent.turn(x_session, message.text.strip(), message.chaos, use_gemini=message.use_gemini)
+    return measured(
+        agent.turn,
+        x_session,
+        message.text.strip(),
+        message.chaos,
+        use_gemini=message.use_gemini,
+    )
 
 
 @app.post("/api/confirm")
 def confirm(approval: Confirm, x_session: str = Header()):
-    return workflow.approve(x_session, approval.key)
+    return measured(workflow.approve, x_session, approval.key)
 
 
 @app.post("/api/clear")
