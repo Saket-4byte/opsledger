@@ -56,7 +56,7 @@ The runner creates a temporary SQLite database and runs both configurations on t
 
 The ablation removes both character-vector retrieval and policy cross-references in A. B combines BM25 and character TF-IDF cosine similarity via reciprocal rank fusion, then follows exceptions to their underlying rules. Both use the same transaction safeguards. B recovered two missing citation sets. This comparison measures the combined change and cannot isolate the gain from each component. The scores apply to these fixtures only.
 
-Run `python -m unittest discover -v` for 16 additional checks, including effective-date boundaries, stale approvals, tampered evidence, rollback and the execution limit. [The original 15-case run](reports/first-run.json) is retained separately.
+Run `python -m unittest discover -v` for 21 additional checks, including effective-date boundaries, stale approvals, tampered evidence, rollback and the execution limit. [The original 15-case run](reports/first-run.json) is retained separately.
 
 ## What makes a refund safe
 
@@ -67,11 +67,19 @@ Run `python -m unittest discover -v` for 16 additional checks, including effecti
 - [workflow.py](app/workflow.py) rechecks the quote under a SQLite write lock. The receipt, shipment update and refund commit together. A repeated key returns the original result. A unique order constraint protects against a second payment under another key.
 - A timeout triggers a lookup in the authoritative local ledger before another attempt. A recorded payment is returned immediately. On confirmed absence the service retries with 80 ms and 160 ms delays, then compensates and escalates. Execution is capped at 18 traced steps per request.
 
+## Optional Gemini intent classification
+
+The default agent and both evaluation configurations run locally. To enable the optional classifier, set `GEMINI_API_KEY` in the server environment before startup and reload the page. The server reads process variables directly. Keep the key out of the repository, browser code and screenshots. `GEMINI_MODEL` defaults to `gemini-3.1-flash-lite`.
+
+With a configured key, the composer offers an unchecked consent box. If selected, unclear requests such as “I'd like to undo a purchase” can send the current message to Google. Use synthetic examples only. The server excludes recognised order IDs, existing order context, explicit unsupported topics and blocked requests. It never attaches account records, notes or chat history.
+
+The only accepted results are `refund`, `lookup` and `other`. A refund suggestion starts by asking for an order ID. Eligibility, payment and approval stay local. The server allows ten provider attempts per minute per process, uses a four-second socket timeout and falls back to local routing on invalid responses, failures or throttling. Provider usage may incur costs. The five integration tests use a mocked HTTP connection and do not measure live model accuracy.
+
 ## Hosting and limits
 
 [Deploy this repository to Render](https://render.com/deploy?repo=https://github.com/Saket-4byte/opsledger) to create a single Docker web service. Review the free plan and region before applying. The container listens on `PORT` and exposes `/health`. The desk uses the public service root URL. No login is required in the app.
 
-- The demo runs a local intent model and extractive policy search. It has no external LLM dependency. It supports a limited English vocabulary and can abstain on unfamiliar wording.
+- The demo runs a local intent model and extractive policy search. External classification is optional. It supports a limited English vocabulary and can abstain on unfamiliar wording.
 - Shipments and payments are simulated with real SQLite writes. Reconciliation assumes an authoritative local ledger. A remote gateway would need its own durable idempotency and reconciliation protocol.
 - The review queue is local to the demo. Unknown questions remain in the browser tab and failed-payment handoffs are stored in SQLite. There is no external helpdesk integration.
 - SQLite is suitable here for one instance. Stale demo sessions are cleaned up on new session creation after 24 hours of inactivity. [Render's free filesystem](https://render.com/docs/free#local-files-lost-on-redeploy) resets on restart, redeploy or spin-down. The next visit seeds fresh data.

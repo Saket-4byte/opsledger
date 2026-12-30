@@ -102,6 +102,7 @@ async function api(path, body) {
 }
 async function reload() {
   desk = await api("ledger");
+  $("cloud").hidden = !desk.gemini;
   $("connection").textContent = "Demo live";
   $("orders").querySelector("span").textContent = desk.orders.length;
   $("refunds").querySelector("span").textContent = desk.orders.filter((r) => r.ref).length;
@@ -341,7 +342,7 @@ function renderTrace() {
   historyLog.forEach(({ label, trace, replay }) => {
     area.append(el("h4", "", label + (replay ? " · replayed receipt" : "")));
     trace.forEach(({ step, ms, status, ...data }) => {
-      const node = el("details");
+      const node = el("details", status === "ok" ? "trace-ok" : "trace-warning");
       node.append(
         el("summary", "", step + " · " + status + " · " + ms + " ms"),
         el("pre", "", JSON.stringify(data, null, 2)),
@@ -485,12 +486,12 @@ async function send(raw) {
   if (!text || busy || !desk) return;
   $("welcome").hidden = true;
   $("query").value = "";
-  $("query").style.height = "";
+  $("query").style.cssText = "";
   const loader = el("div", "tag", "Checking…");
   $("stream").append(el("div", "user", text), loader);
   lock(true);
   try {
-    const data = await api("chat", { text, chaos });
+    const data = await api("chat", { text, chaos, use_gemini: $("assist").checked && desk.gemini });
     loader.remove();
     invalidate();
     waiting = data.kind === "need_id";
@@ -539,7 +540,7 @@ $("new").onclick = async () => {
     $("stream").replaceChildren(welcome);
     welcome.hidden = false;
     $("query").value = "";
-    $("query").style.height = "";
+    $("query").style.cssText = "";
   } catch (e) {
     toast(e.message);
   } finally {
@@ -554,6 +555,7 @@ $("query").oninput = () => {
   const input = $("query");
   input.style.height = "auto";
   input.style.height = input.scrollHeight + "px";
+  input.style.overflowY = input.scrollHeight > 88 ? "auto" : "hidden";
   lock(busy);
 };
 $("query").onkeydown = (e) => {

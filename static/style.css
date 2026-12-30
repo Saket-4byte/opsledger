@@ -1000,3 +1000,9 @@ pre {
     padding-block: 3px;
   }
 }
+
+#cloud { display:block; font-size:12px; margin-bottom:8px; color:var(--sub); }
+#query { overflow-y:hidden; padding-block:0; }
+#events .trace-ok summary {color:var(--green)}
+#events .trace-warning {background:#fff1db;color:#894007}
+header {position:sticky;top:0;z-index:4}

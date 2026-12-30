@@ -4,7 +4,7 @@ import re
 import secrets
 import time
 
-from . import policy, tools
+from . import gemini, policy, tools
 from .db import connect
 from .language import route
 from .workflow import Temporary503, Trace, lookup, session
@@ -14,13 +14,23 @@ UNKNOWN = (
 )
 
 
-def turn(sid, message, chaos=False, mode="hybrid", expand=True):
+def turn(sid, message, chaos=False, mode="hybrid", expand=True, *, use_gemini=False):
     trace = Trace()
+    suggestion = None
+    if use_gemini and gemini.enabled():
+        # Keep network latency outside the write transaction. Reject stale hints.
+        with connect() as reader:
+            snapshot = dict(session(reader, sid))
+        local = route(message, snapshot["intent"], snapshot["current_id"])
+        suggestion = gemini.assist(message, local, trace)
     with connect(True) as con:
         desk = session(con, sid)
         with trace.step("Classify request") as event:
             decision = route(message, desk["intent"], desk["current_id"])
             event["output"] = decision
+        if suggestion and snapshot == dict(desk):
+            decision["intent"] = suggestion
+            decision["provider"] = "Gemini"
         intent = decision["intent"]
         oid = decision["order_id"]
         pending = None
@@ -98,6 +108,9 @@ def turn(sid, message, chaos=False, mode="hybrid", expand=True):
             return reply("policy", summary, ids, summary_source=citation)
         if intent == "other":
             return escalate("Outside policy coverage")
+        if not oid and decision.get("provider") == "Gemini":
+            action = "check for a refund" if intent == "refund" else "look up"
+            return reply("need_id", f"Which order should I {action}? Send its order ID.")
         if not oid:
             return reply(
                 "need_id",

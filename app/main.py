@@ -7,13 +7,14 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
-from . import agent, db, policy, workflow
+from . import agent, db, gemini, policy, workflow
 from .tools import Strict
 
 
 class Message(Strict):
     text: str = Field(min_length=1, max_length=600)
     chaos: bool = False
+    use_gemini: bool = False
 
 
 class Confirm(Strict):
@@ -95,6 +96,7 @@ def ledger(x_session: str = Header()):
                 )
             ],
             "date": db.TODAY,
+            "gemini": gemini.enabled(),
             "policies": list(policy.SECTIONS.values()),
         }
 
@@ -103,7 +105,7 @@ def ledger(x_session: str = Header()):
 def chat(message: Message, x_session: str = Header()):
     if not message.text.strip():
         raise HTTPException(422, "Enter a question.")
-    return agent.turn(x_session, message.text.strip(), message.chaos)
+    return agent.turn(x_session, message.text.strip(), message.chaos, use_gemini=message.use_gemini)
 
 
 @app.post("/api/confirm")
