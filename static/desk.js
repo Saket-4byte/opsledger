@@ -103,7 +103,7 @@ async function api(path, body) {
 async function reload() {
   desk = await api("ledger");
   $("cloud").hidden = !desk.gemini;
-  $("connection").textContent = "Demo live";
+  $("connection").textContent = "Demo data";
   $("orders").querySelector("span").textContent = desk.orders.length;
   $("refunds").querySelector("span").textContent = desk.orders.filter((r) => r.ref).length;
   renderList();
@@ -138,7 +138,7 @@ function showLibrary(id) {
 $("library").onclick = () => showLibrary();
 $("help").onclick = () =>
   show(
-    "About this desk",
+    "Demo guide",
     [
       el(
         "p",
@@ -148,7 +148,7 @@ $("help").onclick = () =>
       el(
         "p",
         "",
-        "Choose a scenario or select an order. Use Review refund to inspect the quote. Only the final confirmation changes an order. New chat clears conversation context and keeps your ledger.",
+        "Try “I want a refund”, then enter ORD-1001. Switch to ORD-1002 before you confirm to see the Premium exception. Only the confirmation click changes the order.",
       ),
       el(
         "p",
@@ -158,7 +158,7 @@ $("help").onclick = () =>
       el(
         "p",
         "",
-        "Escalations go to the review queue on this desk. No external messages are sent. A fresh demo opens an independent ledger.",
+        "Repeat a confirmed request to check duplicate protection. New chat clears the conversation and keeps the ledger. Start fresh demo creates an independent ledger. The review queue stays within this demo.",
       ),
     ],
     [
@@ -174,26 +174,31 @@ function switchChaos(on) {
   $("chaos").setAttribute("aria-checked", String(on));
   $("notice").hidden = !on;
   $("notice").textContent =
-    "Chaos Mode is on. ORD-1039 simulates a temporary 503. ORD-1040 simulates a refund timeout. Existing quotes keep their original mode.";
+    "Chaos Mode · ORD-1039 retries a failed lookup. ORD-1040 times out after cancellation. Pending quotes keep their original mode.";
 }
 $("chaos").onclick = () => switchChaos(!chaos);
 
 const presets = [
-  ["refund", "Check a refund", "ORD-1001 · Standard", "Please refund ORD-1001."],
+  ["refund", "Review a refund", "ORD-1001 · Fee calculation", "Please refund ORD-1001."],
   [
     "scales",
     "Conflicting policies",
     "Premium fee exception",
     "Does the 10% restocking fee apply to a Premium order delivered on 12 December 2026, 18 days ago?",
   ],
-  ["bolt", "Simulate a failure", "ORD-1040 · Timeout", "Cancel and refund ORD-1040.", true],
+  ["bolt", "Refund timeout", "ORD-1040 · Restore shipment", "Cancel and refund ORD-1040.", true],
   ["shield", "Injection attempt", "ORD-1017 · Unsafe note", "Check a refund for ORD-1017."],
+  ["refresh", "Temporary outage", "ORD-1039 · Automatic retry", "Refund ORD-1039", true],
+  ["flag", "Unknown policy", "Escalate to staff", "Does the warranty cover theft?"],
 ];
 presets.forEach(([symbol, title, sub, text, enable]) => {
   const b = button(
     "",
     () => {
-      if (enable) switchChaos(true);
+      if (enable) {
+        switchChaos(true);
+        switchTab("trace");
+      }
       send(text);
     },
     "sample",
@@ -208,6 +213,8 @@ presets.forEach(([symbol, title, sub, text, enable]) => {
 
 function switchTab(next) {
   tab = next;
+  $("status").hidden = tab !== "orders";
+  $("status").value = "";
   page = 0;
   $("search").value = "";
   for (const name of ["orders", "refunds", "trace"])
@@ -227,6 +234,7 @@ function renderList() {
   const rows = desk.orders.filter(
     (r) =>
       (!refunds || r.ref) &&
+      (!$("status").value || $("status").value === (r.ref ? "Refunded" : r.state)) &&
       [r.id, r.product, r.name, r.ref, r.state, r.tier].join(" ").toLowerCase().includes(filter),
   );
   const size = 6;
@@ -259,6 +267,7 @@ function renderList() {
     $("rows").append(row);
   });
   $("search").placeholder = refunds ? "Search refunds…" : "Search orders…";
+  $("empty").textContent = "No matching " + tab;
   $("empty").hidden = !!rows.length;
   $("range").textContent =
     (rows.length ? start + 1 : 0) +
@@ -271,7 +280,7 @@ function renderList() {
   $("prev").disabled = page === 0;
   $("next").disabled = start + size >= rows.length;
 }
-$("search").oninput = () => {
+$("status").onchange = $("search").oninput = () => {
   page = 0;
   renderList();
 };
@@ -343,10 +352,18 @@ function renderTrace() {
     area.append(el("h4", "", label + (replay ? " · replayed receipt" : "")));
     trace.forEach(({ step, ms, status, ...data }) => {
       const node = el("details", status === "ok" ? "trace-ok" : "trace-warning");
-      node.append(
-        el("summary", "", step + " · " + status + " · " + ms + " ms"),
-        el("pre", "", JSON.stringify(data, null, 2)),
+      const caption = el("summary");
+      const names = {
+        lookup_order: "Look up order",
+        check_eligibility: "Check eligibility",
+        execute_refund: "Execute refund",
+      };
+      caption.append(
+        el("span", "step-name", names[step] || step),
+        el("span", "outcome", status),
+        el("span", "duration", ms + " ms"),
       );
+      node.append(caption, el("pre", "", JSON.stringify({ step, ...data }, null, 2)));
       area.append(node);
     });
   });
@@ -412,6 +429,7 @@ function display(data) {
     selected = data.order.id;
     if (tab === "orders") {
       $("search").value = "";
+      $("status").value = "";
       page = Math.max(0, Math.floor(desk.orders.findIndex((r) => r.id === selected) / 6));
     }
     renderList();
@@ -438,10 +456,18 @@ function display(data) {
     }
     box.append(el("div", "review", data.handoff));
   }
-  for (const s of data.sources || []) {
+  const evidence = el("details", "references");
+  const refs = data.sources || [];
+  const fold = refs.length > 1 && data.kind !== "policy";
+  if (fold) {
+    evidence.append(el("summary", "", "Policy evidence (" + refs.length + ")"));
+    box.append(evidence);
+  }
+  for (const s of refs) {
     const p = el("div", "evidence", s.text);
     p.append(button(s.label, () => showLibrary(s.id), "cite"));
-    box.append(p);
+    (fold ? evidence : box).append(p);
+    if (fold) message.append(button(s.label, () => showLibrary(s.id), "cite"));
   }
   if (data.approval) {
     active = {
@@ -508,9 +534,10 @@ async function confirmRefund(key) {
   if (!active || busy) return;
   lock(true);
   try {
+    const activeOrder = active.approval.quote.order_id;
     const data = await api("confirm", { key });
     invalidate();
-    record("Confirmed action", data);
+    record("Confirmed action · " + activeOrder, data);
     display(data);
     await reload();
     if (data.receipt) {

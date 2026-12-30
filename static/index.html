@@ -25,12 +25,9 @@
           Chaos Mode<span class="switch"></span>
         </button>
         <span class="bar"></span>
-        <button
-          id="help"
-          aria-label="How to use this demo"
-          title="About this demo"
-          data-icon="help"
-        ></button>
+        <button id="help" aria-label="How to use this demo" title="Demo guide" data-icon="help">
+          <span>Demo guide</span>
+        </button>
       </nav>
     </header>
     <main class="wrap">
@@ -51,15 +48,23 @@
           </div>
           <div class="stream" id="stream" role="log" aria-live="polite">
             <div class="welcome" id="welcome">
-              <img class="box" src="/static/parcel.svg" alt="" />
-              <h3>How can I help?</h3>
-              <p>Look up an order, check a policy or start a refund.</p>
+              <div class="intro">
+                <div>
+                  <h3>Start a support ticket</h3>
+                  <p>Choose a scenario or type your own request below.</p>
+                </div>
+                <img class="box" src="/static/parcel.svg" alt="" />
+              </div>
+              <h4 class="eyebrow">Try a scenario</h4>
               <div id="samples"></div>
             </div>
           </div>
           <div class="compose-area">
             <div id="active" hidden></div>
-            <label id="cloud" hidden><input type="checkbox" id="assist"> Allow Gemini to read unclear messages for intent classification</label>
+            <label id="cloud" hidden
+              ><input type="checkbox" id="assist" /> Allow Gemini to read unclear messages for intent
+              classification</label
+            >
             <form id="composer">
               <textarea
                 id="query"
@@ -91,8 +96,22 @@
             <button id="trace" data-icon="activity" aria-pressed="false">Trace</button>
           </div>
           <div id="list">
-            <div class="filter" data-icon="search">
-              <input type="search" id="search" placeholder="Search orders…" aria-label="Search orders" />
+            <div class="filters">
+              <div class="filter" data-icon="search">
+                <input
+                  type="search"
+                  id="search"
+                  placeholder="Search orders…"
+                  aria-label="Search orders"
+                />
+              </div>
+              <select id="status" aria-label="Filter orders by status">
+                <option value="">All statuses</option>
+                <option>Delivered</option>
+                <option>Packed</option>
+                <option>In transit</option>
+                <option>Refunded</option>
+              </select>
             </div>
             <div class="table-area">
               <table>

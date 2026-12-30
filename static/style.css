@@ -1001,8 +1001,252 @@ pre {
   }
 }
 
-#cloud { display:block; font-size:12px; margin-bottom:8px; color:var(--sub); }
-#query { overflow-y:hidden; padding-block:0; }
-#events .trace-ok summary {color:var(--green)}
-#events .trace-warning {background:#fff1db;color:#894007}
-header {position:sticky;top:0;z-index:4}
+#cloud {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 8px;
+  color: var(--sub);
+}
+#query {
+  overflow-y: hidden;
+  padding-block: 0;
+}
+#events .trace-ok summary {
+  color: var(--green);
+}
+#events .trace-warning {
+  background: #fff1db;
+  color: #894007;
+}
+header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+
+/* Keep the demo cases and ledger usable side by side. */
+.welcome {
+  width: 100%;
+  text-align: left;
+  padding: 0;
+}
+.intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px 14px 22px;
+  border-radius: 14px;
+  background: linear-gradient(115deg, #edf8f3, #e1f3e8);
+  color: #123e34;
+}
+.intro h3 {
+  font-size: clamp(20px, 1.8vw, 26px);
+  letter-spacing: -0.75px;
+}
+.intro p {
+  margin: 6px 0 0;
+  color: #486860;
+  font-size: 14px;
+}
+.intro .box {
+  width: 27%;
+  height: auto;
+  margin: 0;
+  max-width: 170px;
+}
+.eyebrow {
+  margin: 23px 0 12px;
+  font-size: 11px;
+  color: #5c7169;
+  text-transform: uppercase;
+  letter-spacing: 1.3px;
+}
+.sample:nth-child(5) .tile {
+  background: #e0f5f8;
+  color: #11657a;
+}
+.sample:nth-child(6) .tile {
+  background: #f9eaf0;
+  color: #a24364;
+}
+.sample {
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.sample:hover {
+  box-shadow: 0 2px 8px #103b2f0a;
+}
+.filters {
+  display: flex;
+  margin: 15px 22px;
+  gap: 10px;
+}
+.filters .filter {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+.filters select {
+  border: 1px solid #d9e2dd;
+  border-radius: 9px;
+  background: white;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 13px;
+  color: #3e534d;
+}
+#events h4 {
+  margin: 22px 0 12px;
+  font-size: 15px;
+}
+#events details {
+  background: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+#events details summary {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 13px 0;
+  color: var(--ink);
+}
+#events details summary:before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.7px solid var(--sub);
+  border-bottom: 1.7px solid var(--sub);
+  transform: rotate(-45deg);
+  margin: 0 4px;
+}
+#events details[open] summary:before {
+  transform: rotate(45deg);
+}
+#events pre {
+  margin: 0 0 12px;
+  padding: 12px;
+  background: var(--soft);
+  color: var(--ink);
+  border-radius: 8px;
+}
+.step-name {
+  flex: 1;
+  font-weight: 550;
+}
+.outcome {
+  color: #116545;
+  background: #e4f6eb;
+  font-size: 11px;
+  border-radius: 6px;
+  padding: 2px 7px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  font-weight: 600;
+}
+.trace-warning .outcome {
+  background: #fff0da;
+  color: #97430a;
+}
+.duration {
+  color: var(--sub);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 68px;
+}
+.references {
+  background: transparent;
+  padding: 0;
+  color: var(--green);
+}
+.references .evidence {
+  color: var(--ink);
+}
+#ledger {
+  scroll-margin-top: 74px;
+}
+@media (min-width: 966px) {
+  nav {
+    height: 60px;
+  }
+  .title {
+    min-height: 72px;
+  }
+  .layout {
+    height: clamp(552px, calc(100dvh - 156px), 920px);
+    margin-bottom: 16px;
+  }
+  #notice:not([hidden]) + .layout {
+    height: clamp(550px, calc(100dvh - 200px), 870px);
+  }
+}
+@media (max-height: 850px), (max-width: 1130px) {
+  .intro {
+    padding: 12px 16px;
+  }
+  .intro .box {
+    max-width: 126px;
+  }
+  .eyebrow {
+    margin: 15px 0 9px;
+  }
+  .sample {
+    padding: 11px;
+  }
+  .sample small {
+    font-size: 12px;
+  }
+  .compose-area {
+    padding-top: 5px;
+    padding-bottom: 12px;
+  }
+  #samples {
+    gap: 10px;
+  }
+}
+@media (max-width: 580px) {
+  #help span,
+  .intro .box {
+    display: none;
+  }
+  .intro {
+    padding: 14px;
+  }
+  .intro p {
+    font-size: 12px;
+  }
+  #samples {
+    gap: 7px;
+  }
+  .sample {
+    padding: 9px;
+  }
+  .sample small {
+    font-size: 11px;
+  }
+  .filters {
+    margin: 12px;
+  }
+  .filters select {
+    font-size: 12px;
+    padding: 0 4px;
+  }
+  .sample .tile {
+    margin-bottom: 4px;
+  }
+  .assistant {
+    height: clamp(598px, calc(100dvh - 145px), 710px);
+  }
+  .step-name {
+    font-size: 12px;
+  }
+  .duration {
+    min-width: 54px;
+    font-size: 11px;
+  }
+}
