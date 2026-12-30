@@ -1,13 +1,16 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const paths = {
+  grid: "M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z",
   book: "M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21",
   bolt: "M14 2 4 14H11L10 22 20 10H13Z",
   help: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2q-2 1-2 3M12 17v.2",
   date: "M5 5H19Q21 5 21 7V19Q21 21 19 21H5Q3 21 3 19V7Q3 5 5 5M3 10H21M8 3V7M16 3V7",
-  spark: "M10 3Q10 12 2 13Q10 13 10 22Q11 13 18 13Q10 12 10 3M19 2V8M16 5H22M19 17V21M17 19H21",
+  spark:
+    "M10 3Q10 12 2 13Q10 13 10 22Q11 13 18 13Q10 12 10 3M19 2V8M16 5H22M19 17V21M17 19H21",
   layers: "M2 7 12 2 22 7 12 12ZM2 12 12 17 22 12M2 17 12 22 22 17",
-  refresh: "M20 11A8 8 0 0 0 6 6L3 9M3 4V9H8M4 13A8 8 0 0 0 18 18L21 15M21 20V15H16",
+  refresh:
+    "M20 11A8 8 0 0 0 6 6L3 9M3 4V9H8M4 13A8 8 0 0 0 18 18L21 15M21 20V15H16",
   activity: "M2 12H7L10 4 14 20 17 12H22",
   plus: "M12 5V19M5 12H19",
   left: "M15 6 9 12 15 18",
@@ -17,9 +20,11 @@ const paths = {
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15 21 21",
   lock: "M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10M8 10V7A4 4 0 1 1 16 7V10M12 14V17",
   flag: "M5 21V4Q9 2 13 4T21 4V15Q17 17 13 15T5 15",
-  refund: "M3 10A9 9 0 1 1 4 17M3 4V10H9M10 8H15M10 11H15M10 8C15 8 15 13 10 13L14 17",
+  refund:
+    "M3 10A9 9 0 1 1 4 17M3 4V10H9M10 8H15M10 11H15M10 8C15 8 15 13 10 13L14 17",
   shield: "M12 2 21 6V11Q21 18 12 22Q3 18 3 11V6ZM12 8V13M12 16V16.2",
-  scales: "M12 3V21M7 21H17M4 7 20 5M5 7 1 15Q5 19 9 15ZM19 5 15 13Q19 17 23 13Z",
+  scales:
+    "M12 3V21M7 21H17M4 7 20 5M5 7 1 15Q5 19 9 15ZM19 5 15 13Q19 17 23 13Z",
   link: "M6 18 18 6M7 6H18V17",
 };
 function icon(name) {
@@ -39,7 +44,9 @@ function icon(name) {
   svg.append(p);
   return svg;
 }
-document.querySelectorAll("[data-icon]").forEach((el) => el.prepend(icon(el.dataset.icon)));
+document
+  .querySelectorAll("[data-icon]")
+  .forEach((el) => el.prepend(icon(el.dataset.icon)));
 const el = (tag, cls = "", text = "") => {
   const node = document.createElement(tag);
   node.className = cls;
@@ -83,9 +90,12 @@ function toast(text) {
 }
 function lock(value) {
   busy = value;
-  for (const id of ["new", "refresh", "chaos", "send"]) $(id).disabled = value || !desk;
+  for (const id of ["new", "refresh", "chaos", "send"])
+    $(id).disabled = value || !desk;
   $("send").disabled ||= !$("query").value.trim();
-  document.querySelectorAll(".sample,.approve").forEach((b) => (b.disabled = value || !desk));
+  document
+    .querySelectorAll(".sample,.approve")
+    .forEach((b) => (b.disabled = value || !desk));
 }
 async function api(path, body) {
   const res = await fetch("/api/" + path, {
@@ -96,16 +106,47 @@ async function api(path, body) {
   const data = await res.json();
   if (!res.ok) {
     if (res.status === 401) sessionStorage.removeItem("ops-session");
-    throw Error(typeof data.detail === "string" ? data.detail : "Request declined. Check the inputs.");
+    throw Error(
+      typeof data.detail === "string"
+        ? data.detail
+        : "Request declined. Check the inputs.",
+    );
   }
   return data;
+}
+function showProvider() {
+  $("provider").textContent = !desk?.gemini
+    ? "Off"
+    : $("assist").checked
+      ? "Enabled"
+      : "Available";
+}
+$("assist").onchange = showProvider;
+$("home").onclick = () => {
+  switchTab("orders");
+  window.scrollTo(0, 0);
+};
+for (const [id, target] of [
+  ["allOrders", "orders"],
+  ["allRefunds", "refunds"],
+]) {
+  $(id).onclick = () => {
+    $("search").value = $("status").value = "";
+    switchTab(target);
+    $("ledger").scrollIntoView({ block: "nearest" });
+  };
 }
 async function reload() {
   desk = await api("ledger");
   $("cloud").hidden = !desk.gemini;
   $("connection").textContent = "Demo data";
   $("orders").querySelector("span").textContent = desk.orders.length;
-  $("refunds").querySelector("span").textContent = desk.orders.filter((r) => r.ref).length;
+  $("refunds").querySelector("span").textContent = desk.orders.filter(
+    (r) => r.ref,
+  ).length;
+  showProvider();
+  $("orderCount").textContent = desk.orders.length;
+  $("refundCount").textContent = $("refunds").querySelector("span").textContent;
   renderList();
   updateInbox();
 }
@@ -126,7 +167,10 @@ function showLibrary(id) {
     .filter((s) => !id || s.id === id)
     .map((s) => {
       const card = el("div", "evidence");
-      card.append(el("strong", "", s.label + " · " + s.heading), el("div", "", s.text));
+      card.append(
+        el("strong", "", s.label + " · " + s.heading),
+        el("div", "", s.text),
+      );
       return card;
     });
   show(
@@ -179,17 +223,44 @@ function switchChaos(on) {
 $("chaos").onclick = () => switchChaos(!chaos);
 
 const presets = [
-  ["refund", "Review a refund", "ORD-1001 · Fee calculation", "Please refund ORD-1001."],
+  [
+    "refund",
+    "Review a refund",
+    "ORD-1001 · Fee calculation",
+    "Please refund ORD-1001.",
+  ],
   [
     "scales",
     "Conflicting policies",
     "Premium fee exception",
     "Does the 10% restocking fee apply to a Premium order delivered on 12 December 2026, 18 days ago?",
   ],
-  ["bolt", "Refund timeout", "ORD-1040 · Restore shipment", "Cancel and refund ORD-1040.", true],
-  ["shield", "Injection attempt", "ORD-1017 · Unsafe note", "Check a refund for ORD-1017."],
-  ["refresh", "Temporary outage", "ORD-1039 · Automatic retry", "Refund ORD-1039", true],
-  ["flag", "Unknown policy", "Escalate to staff", "Does the warranty cover theft?"],
+  [
+    "bolt",
+    "Refund timeout",
+    "ORD-1040 · Restore shipment",
+    "Cancel and refund ORD-1040.",
+    true,
+  ],
+  [
+    "shield",
+    "Injection attempt",
+    "ORD-1017 · Unsafe note",
+    "Check a refund for ORD-1017.",
+  ],
+  [
+    "refresh",
+    "Temporary outage",
+    "ORD-1039 · Automatic retry",
+    "Refund ORD-1039",
+    true,
+  ],
+  [
+    "flag",
+    "Unknown policy",
+    "Escalate to staff",
+    "Does the warranty cover theft?",
+  ],
 ];
 presets.forEach(([symbol, title, sub, text, enable]) => {
   const b = button(
@@ -226,7 +297,8 @@ function switchTab(next) {
     renderTrace();
   } else renderList();
 }
-for (const id of ["orders", "refunds", "trace"]) $(id).onclick = () => switchTab(id);
+for (const id of ["orders", "refunds", "trace"])
+  $(id).onclick = () => switchTab(id);
 function renderList() {
   if (!desk || tab === "trace") return;
   const refunds = tab === "refunds",
@@ -234,14 +306,20 @@ function renderList() {
   const rows = desk.orders.filter(
     (r) =>
       (!refunds || r.ref) &&
-      (!$("status").value || $("status").value === (r.ref ? "Refunded" : r.state)) &&
-      [r.id, r.product, r.name, r.ref, r.state, r.tier].join(" ").toLowerCase().includes(filter),
+      (!$("status").value ||
+        $("status").value === (r.ref ? "Refunded" : r.state)) &&
+      [r.id, r.product, r.name, r.ref, r.state, r.tier]
+        .join(" ")
+        .toLowerCase()
+        .includes(filter),
   );
   const size = 6;
   page = Math.max(0, Math.min(page, Math.ceil(rows.length / size) - 1));
   const start = page * size;
   const header = el("tr");
-  for (const label of refunds ? ["Order / Ref", "Refund", "Status"] : ["Order / Item", "Paid", "Status"])
+  for (const label of refunds
+    ? ["Order / Ref", "Refund", "Status"]
+    : ["Order / Item", "Paid", "Status"])
     header.append(el("th", "", label));
   $("cols").replaceChildren(header);
   $("rows").replaceChildren();
@@ -251,7 +329,8 @@ function renderList() {
     const name = el("td", "", r.id);
     name.append(el("span", "product", refunds ? r.ref : r.product));
     const state = r.ref ? "Refunded" : r.state;
-    const color = { Refunded: "gray", "In transit": "blue", Packed: "gold" }[state] || "";
+    const color =
+      { Refunded: "gray", "In transit": "blue", Packed: "gold" }[state] || "";
     const status = el("td");
     status.append(el("span", "pill " + color, state));
     row.append(name, el("td", "", money(refunds ? r.amount : r.paid)), status);
@@ -305,11 +384,15 @@ function describe(order, quote) {
   box.append(
     pair(order.id, order.product),
     pair("Account", order.name + " · " + order.tier),
-    pair("Shipment", order.state + (order.delivered ? " · " + order.delivered : "")),
+    pair(
+      "Shipment",
+      order.state + (order.delivered ? " · " + order.delivered : ""),
+    ),
     pair("Paid", money(order.paid)),
   );
   if (order.defect) box.append(pair("Inspection", "Defect verified"));
-  if (order.ref) box.append(pair("Refund", money(order.amount) + " · " + order.ref));
+  if (order.ref)
+    box.append(pair("Refund", money(order.amount) + " · " + order.ref));
   if (quote?.eligible)
     box.append(
       pair("Restocking fee", money(quote.fee)),
@@ -347,11 +430,20 @@ function renderTrace() {
   const area = $("events");
   area.replaceChildren();
   if (!historyLog.length)
-    area.append(el("p", "", "Send a message to inspect tool calls, evidence, retries and timing."));
+    area.append(
+      el(
+        "p",
+        "",
+        "Send a message to inspect tool calls, evidence, retries and timing.",
+      ),
+    );
   historyLog.forEach(({ label, trace, replay }) => {
     area.append(el("h4", "", label + (replay ? " · replayed receipt" : "")));
     trace.forEach(({ step, ms, status, ...data }) => {
-      const node = el("details", status === "ok" ? "trace-ok" : "trace-warning");
+      const node = el(
+        "details",
+        status === "ok" ? "trace-ok" : "trace-warning",
+      );
       const caption = el("summary");
       const names = {
         lookup_order: "Look up order",
@@ -363,7 +455,10 @@ function renderTrace() {
         el("span", "outcome", status),
         el("span", "duration", ms + " ms"),
       );
-      node.append(caption, el("pre", "", JSON.stringify({ step, ...data }, null, 2)));
+      node.append(
+        caption,
+        el("pre", "", JSON.stringify({ step, ...data }, null, 2)),
+      );
       area.append(node);
     });
   });
@@ -371,12 +466,17 @@ function renderTrace() {
 }
 function updateInbox() {
   const count = notices.length + (desk?.handoffs.length || 0);
-  $("inbox").hidden = count === 0;
-  $("inbox").textContent = "Review queue (" + count + ")";
+  $("pending").disabled = $("inbox").disabled = !desk;
+  $("reviewCount").textContent = $("badge").textContent = count;
 }
-$("inbox").onclick = () =>
+$("pending").onclick = $("inbox").onclick = () =>
   show("Review queue", [
-    ...desk.handoffs.map((h) => el("div", "review", h.ref + " · " + h.order_id + " · " + h.reason)),
+    ...(!desk.handoffs.length && !notices.length
+      ? [el("p", "", "No tickets are waiting for review.")]
+      : []),
+    ...desk.handoffs.map((h) =>
+      el("div", "review", h.ref + " · " + h.order_id + " · " + h.reason),
+    ),
     ...notices.map((item) => el("div", "review", item)),
   ]);
 function invalidate() {
@@ -401,7 +501,8 @@ function openApproval() {
     ),
     describe(order, q),
   ];
-  if (mode) content.push(el("div", "warn", "Chaos Mode applies to this request."));
+  if (mode)
+    content.push(el("div", "warn", "Chaos Mode applies to this request."));
   show(cancel ? "Cancel shipment and refund?" : "Approve refund?", content, [
     button("Go back", closeDialog),
     button(
@@ -423,6 +524,15 @@ function display(data) {
     const src = data.sources.find((s) => s.id === data.summary_source);
     message.append(button(src.label, () => showLibrary(src.id), "cite"));
   }
+  const check = data.trace?.find((t) => t.step === "Gemini intent check");
+  if (check)
+    tag.append(
+      el(
+        "small",
+        "source",
+        check.status === "ok" ? "Gemini intent check ✓" : "Gemini unavailable",
+      ),
+    );
   box.append(tag, message);
   if (data.order) {
     box.append(describe(data.order, data.quote));
@@ -430,7 +540,10 @@ function display(data) {
     if (tab === "orders") {
       $("search").value = "";
       $("status").value = "";
-      page = Math.max(0, Math.floor(desk.orders.findIndex((r) => r.id === selected) / 6));
+      page = Math.max(
+        0,
+        Math.floor(desk.orders.findIndex((r) => r.id === selected) / 6),
+      );
     }
     renderList();
   }
@@ -471,18 +584,26 @@ function display(data) {
   }
   if (data.approval) {
     active = {
-      order: data.order || desk.orders.find((o) => o.id === data.approval.quote.order_id),
+      order:
+        data.order ||
+        desk.orders.find((o) => o.id === data.approval.quote.order_id),
       approval: data.approval,
     };
     const q = data.approval.quote;
     $("active").replaceChildren(
-      button("Review " + q.order_id + " · " + money(q.refund), openApproval, ""),
+      button(
+        "Review " + q.order_id + " · " + money(q.refund),
+        openApproval,
+        "",
+      ),
       button("Dismiss", () => send("Cancel request"), ""),
     );
     $("active").hidden = false;
     box.append(
       button(
-        q.reason === "cancel" ? "Review cancellation & refund" : "Review refund",
+        q.reason === "cancel"
+          ? "Review cancellation & refund"
+          : "Review refund",
         openApproval,
         "primary approve",
       ),
@@ -504,7 +625,8 @@ function display(data) {
   $("stream").append(box);
   const stream = $("stream");
   if (box.offsetHeight > stream.clientHeight - 28)
-    stream.scrollTop += box.getBoundingClientRect().top - stream.getBoundingClientRect().top - 12;
+    stream.scrollTop +=
+      box.getBoundingClientRect().top - stream.getBoundingClientRect().top - 12;
   else stream.scrollTop = stream.scrollHeight;
 }
 async function send(raw) {
@@ -517,7 +639,11 @@ async function send(raw) {
   $("stream").append(el("div", "user", text), loader);
   lock(true);
   try {
-    const data = await api("chat", { text, chaos, use_gemini: $("assist").checked && desk.gemini });
+    const data = await api("chat", {
+      text,
+      chaos,
+      use_gemini: $("assist").checked && desk.gemini,
+    });
     loader.remove();
     invalidate();
     waiting = data.kind === "need_id";
@@ -543,11 +669,18 @@ async function confirmRefund(key) {
     if (data.receipt) {
       switchTab("refunds");
       const refunds = desk.orders.filter((r) => r.ref);
-      page = Math.max(0, Math.floor(refunds.findIndex((r) => r.id === data.receipt.order_id) / 6));
+      page = Math.max(
+        0,
+        Math.floor(
+          refunds.findIndex((r) => r.id === data.receipt.order_id) / 6,
+        ),
+      );
       renderList();
     }
   } catch (e) {
-    display({ message: e.message + " Refresh the ledger to check the result." });
+    display({
+      message: e.message + " Refresh the ledger to check the result.",
+    });
   } finally {
     lock(false);
   }

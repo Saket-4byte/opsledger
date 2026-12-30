@@ -5,16 +5,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>OpsLedger · Support desk</title>
     <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/static/style.css" />
-    <script src="/static/desk.js" defer></script>
+    <link rel="stylesheet" href="/static/style.css?v=3" />
+    <script src="/static/desk.js?v=3" defer></script>
   </head>
   <body>
     <header>
       <nav class="wrap">
-        <div class="brand"><img alt="" src="/static/mark.svg" width="34" height="34" />OpsLedger</div>
-        <span class="bar"></span>
-        <button id="library" data-icon="book">Policy library</button>
+        <div class="brand">
+          <img alt="" src="/static/mark.svg" width="34" height="34" />OpsLedger
+        </div>
+        <small class="nav-label">Workspace</small>
+        <button id="home" data-icon="grid" aria-current="page">
+          Support desk
+        </button>
+        <button id="library" aria-label="Policy library" data-icon="book">
+          Policy library
+        </button>
+        <button id="inbox" disabled data-icon="flag" aria-label="Review queue">
+          <span>Review queue</span><b id="badge">–</b>
+        </button>
         <div class="space"></div>
+        <small class="nav-label">Demo tools</small>
         <button
           id="chaos"
           role="switch"
@@ -24,8 +35,13 @@
         >
           Chaos Mode<span class="switch"></span>
         </button>
-        <span class="bar"></span>
-        <button id="help" aria-label="How to use this demo" title="Demo guide" data-icon="help">
+
+        <button
+          id="help"
+          aria-label="How to use this demo"
+          title="Demo guide"
+          data-icon="help"
+        >
           <span>Demo guide</span>
         </button>
       </nav>
@@ -33,10 +49,26 @@
     <main class="wrap">
       <div class="title">
         <h1>Support desk</h1>
-        <div class="demo"><span class="dot"></span><span id="connection">Connecting</span></div>
+        <div class="demo">
+          <span class="dot"></span><span id="connection">Connecting</span>
+        </div>
         <div class="space"></div>
-        <button id="inbox" hidden data-icon="flag">Review queue</button>
+
         <div class="date" data-icon="date">30 Dec 2026</div>
+      </div>
+      <div class="metrics">
+        <button data-icon="layers" id="allOrders">
+          <span>Total orders</span><strong id="orderCount">–</strong>
+        </button>
+        <button data-icon="refund" id="allRefunds">
+          <span>Refunds</span><strong id="refundCount">–</strong>
+        </button>
+        <button data-icon="flag" id="pending" disabled>
+          <span>Pending review</span><strong id="reviewCount">–</strong>
+        </button>
+        <div data-icon="spark" role="status">
+          <span>Gemini</span><strong id="provider">Checking</strong>
+        </div>
       </div>
       <div id="notice" hidden aria-live="polite"></div>
       <div class="layout">
@@ -62,8 +94,8 @@
           <div class="compose-area">
             <div id="active" hidden></div>
             <label id="cloud" hidden
-              ><input type="checkbox" id="assist" /> Allow Gemini to read unclear messages for intent
-              classification</label
+              ><input type="checkbox" id="assist" /> Allow Gemini to read
+              unclear messages for intent classification</label
             >
             <form id="composer">
               <textarea
@@ -74,9 +106,16 @@
                 aria-label="Message the ticket assistant"
                 required
               ></textarea>
-              <button id="send" aria-label="Send message" data-icon="arrow" disabled></button>
+              <button
+                id="send"
+                aria-label="Send message"
+                data-icon="arrow"
+                disabled
+              ></button>
             </form>
-            <div class="hint" data-icon="lock">Order changes require your approval.</div>
+            <div class="hint" data-icon="lock">
+              Order changes require your approval.
+            </div>
           </div>
         </section>
         <section class="card ledger" id="ledger">
@@ -92,8 +131,12 @@
           </div>
           <div class="tabs" role="group" aria-label="Ledger views">
             <button id="orders" aria-pressed="true">Orders<span></span></button>
-            <button id="refunds" aria-pressed="false">Refunds<span></span></button>
-            <button id="trace" data-icon="activity" aria-pressed="false">Trace</button>
+            <button id="refunds" aria-pressed="false">
+              Refunds<span></span>
+            </button>
+            <button id="trace" data-icon="activity" aria-pressed="false">
+              Trace
+            </button>
           </div>
           <div id="list">
             <div class="filters">
@@ -123,8 +166,16 @@
             <div class="pagination">
               <span id="range"></span>
               <div class="space"></div>
-              <button id="prev" data-icon="left" aria-label="Previous page"></button>
-              <button id="next" data-icon="right" aria-label="Next page"></button>
+              <button
+                id="prev"
+                data-icon="left"
+                aria-label="Previous page"
+              ></button>
+              <button
+                id="next"
+                data-icon="right"
+                aria-label="Next page"
+              ></button>
             </div>
           </div>
           <div id="events" hidden></div>
