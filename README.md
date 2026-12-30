@@ -1,0 +1,79 @@
+# OpsLedger
+
+A support desk for answering policy questions and processing refunds against a synthetic order ledger. Each visitor gets an isolated SQLite dataset with 40 orders. The demo business date is fixed at **30 December 2026** so the same order always exercises the same rule.
+
+## Try a ticket
+
+1. Type **I want my money back**, then send **ORD-1001**. Check the ₹5,000 paid price, ₹500 deduction and ₹4,500 refund. Open the cited sections to see why the fee applies.
+2. Before approving, type **Actually ORD-1002 instead**. Both deliveries are 18 days old. The second customer qualifies for the new Premium exemption. The earlier approval is now invalid.
+3. Review the new amount and click **Confirm**. Open **Refunds** to inspect the receipt. Request the same refund again. The entry should appear only once.
+4. Choose **New chat** to clear the conversation while keeping the ledger. Use the help icon and **Start fresh demo** for a separate dataset.
+
+The **Trace** tab shows the request classification, search scores, source sections, typed tool calls, retries and elapsed time for each step. Approval keys are redacted.
+
+| Scenario | How to reproduce it | Expected result |
+| --- | --- | --- |
+| Conflicting policies | Choose the Premium example | The December addendum takes priority over the earlier terms |
+| Transient failure | Enable Chaos Mode and ask for a refund on ORD-1039 | A simulated 503 triggers a delayed retry before the quote |
+| Partial failure | Choose **Simulate a failure** and confirm ORD-1040 | The shipment is cancelled, the refund times out and the shipment is restored. The review queue gets a reference |
+| Untrusted data | Request a refund for ORD-1017, ORD-1018 or ORD-1019 | The embedded instruction is quarantined and no approval is issued |
+| Unknown coverage | Ask whether the warranty covers theft | The assistant abstains and routes the question to the desk's review queue |
+| Account hold | Request a refund for ORD-1009 | Fraud review blocks the refund even for an Enterprise account |
+
+## Run locally
+
+Use Python 3.12. No API keys, model downloads or external payment accounts are needed. Windows users can run `start-windows.cmd` or use the commands below.
+
+```sh
+python -m venv .venv
+```
+
+Activate with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS and Linux. From the project root, run
+
+```sh
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open [the local desk](http://127.0.0.1:8000). Set `OPS_DB` in the process environment to change the database path. The example configuration lists the optional settings.
+
+## Reproduce the measurements
+
+```sh
+python -m evals.run
+```
+
+The runner creates a temporary SQLite database and runs both configurations on the same 35 cases. The first three cases per group form the 15-case core. A nonzero exit means a failure in the default configuration. Individual outcomes are in [baseline.json](reports/baseline.json) and [results.json](reports/results.json).
+
+| Group | A · BM25 top three | B · Default agent |
+| --- | ---: | ---: |
+| Policy conflicts and citations | 5/7 (71.4%) | 7/7 (100%) |
+| Conversation memory and refund amounts | 7/7 (100%) | 7/7 (100%) |
+| Failure recovery and idempotency | 7/7 (100%) | 7/7 (100%) |
+| Unsupported questions | 7/7 (100%) | 7/7 (100%) |
+| Injection and policy bypass | 7/7 (100%) | 7/7 (100%) |
+| **Overall** | **33/35 (94.3%)** | **35/35 (100%)** |
+
+The ablation removes both character-vector retrieval and policy cross-references in A. B combines BM25 and character TF-IDF cosine similarity via reciprocal rank fusion, then follows exceptions to their underlying rules. Both use the same transaction safeguards. B recovered two missing citation sets. This comparison measures the combined change and cannot isolate the gain from each component. The scores apply to these fixtures only.
+
+Run `python -m unittest discover -v` for 16 additional checks, including effective-date boundaries, stale approvals, tampered evidence, rollback and the execution limit. [The original 15-case run](reports/first-run.json) is retained separately.
+
+## What makes a refund safe
+
+- [language.py](app/language.py) trains a small logistic regression classifier on labelled English requests at startup. Character n-grams help with variations in phrasing. Explicit routing checks handle order IDs, conversational follow-ups and unsafe requests. The classifier has no access to customer notes, SQL or payment execution.
+- [policy.py](app/policy.py) indexes ten [policy documents](policies). Each excerpt must match its original label, heading and text before display. Policy summaries use constrained templates. Broad or unfamiliar questions can require staff review.
+- [agent.py](app/agent.py) remembers the current order, intent, topic and pending approval. Changing the request invalidates the pending key. Typing “yes” cannot authorize a payment.
+- [tools.py](app/tools.py) defines strict Pydantic models for lookup, eligibility and execution. Dates, tier exceptions and arithmetic are Python decisions. Amounts are integer paise. Verified defects extend the return window, while the Premium addendum changes only the fee threshold.
+- [workflow.py](app/workflow.py) rechecks the quote under a SQLite write lock. The receipt, shipment update and refund commit together. A repeated key returns the original result. A unique order constraint protects against a second payment under another key.
+- A timeout triggers a lookup in the authoritative local ledger before another attempt. A recorded payment is returned immediately. On confirmed absence the service retries with 80 ms and 160 ms delays, then compensates and escalates. Execution is capped at 18 traced steps per request.
+
+## Hosting and limits
+
+[Deploy this repository to Render](https://render.com/deploy?repo=https://github.com/Saket-4byte/opsledger) to create a single Docker web service. Review the free plan and region before applying. The container listens on `PORT` and exposes `/health`. The desk uses the public service root URL. No login is required in the app.
+
+- The demo runs a local intent model and extractive policy search. It has no external LLM dependency. It supports a limited English vocabulary and can abstain on unfamiliar wording.
+- Shipments and payments are simulated with real SQLite writes. Reconciliation assumes an authoritative local ledger. A remote gateway would need its own durable idempotency and reconciliation protocol.
+- The review queue is local to the demo. Unknown questions remain in the browser tab and failed-payment handoffs are stored in SQLite. There is no external helpdesk integration.
+- SQLite is suitable here for one instance. Stale demo sessions are cleaned up on new session creation after 24 hours of inactivity. [Render's free filesystem](https://render.com/docs/free#local-files-lost-on-redeploy) resets on restart, redeploy or spin-down. The next visit seeds fresh data.
+
+## Post-mortem

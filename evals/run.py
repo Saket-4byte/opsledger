@@ -235,9 +235,12 @@ def suite(mode="keyword", expand=True):
                 rows.append({"name": name, "passed": True})
             except Exception as exc:
                 rows.append({"name": name, "passed": False, "error": repr(exc)})
-                print("FAIL", name, repr(exc))
+                print("FAIL" if expand else "Baseline miss", name, repr(exc))
         results[GROUPS[i]] = rows
         print(GROUPS[i], sum(x["passed"] for x in rows), "/", len(rows))
+    total = sum(len(rows) for rows in results.values())
+    passed = sum(row["passed"] for rows in results.values() for row in rows)
+    print(f"Total {passed}/{total} ({passed / total:.1%})")
     return results
 
 
@@ -253,6 +256,6 @@ if __name__ == "__main__":
         dest.mkdir(exist_ok=True)
         for name, result in (("baseline", baseline), ("results", output)):
             (dest / f"{name}.json").write_text(
-                json.dumps(result, indent=2) + "\\n", encoding="utf8"
+                json.dumps(result, indent=2) + "\n", encoding="utf8"
             )
         raise SystemExit(int(any(not r["passed"] for group in output.values() for r in group)))

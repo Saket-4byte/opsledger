@@ -3,4 +3,5 @@ services:
     name: opsledger
     runtime: docker
     plan: free
+    region: singapore
     healthCheckPath: /health
