@@ -1,0 +1,584 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const paths = {
+  book: "M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21",
+  bolt: "M14 2 4 14H11L10 22 20 10H13Z",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2q-2 1-2 3M12 17v.2",
+  date: "M5 5H19Q21 5 21 7V19Q21 21 19 21H5Q3 21 3 19V7Q3 5 5 5M3 10H21M8 3V7M16 3V7",
+  spark: "M10 3Q10 12 2 13Q10 13 10 22Q11 13 18 13Q10 12 10 3M19 2V8M16 5H22M19 17V21M17 19H21",
+  layers: "M2 7 12 2 22 7 12 12ZM2 12 12 17 22 12M2 17 12 22 22 17",
+  refresh: "M20 11A8 8 0 0 0 6 6L3 9M3 4V9H8M4 13A8 8 0 0 0 18 18L21 15M21 20V15H16",
+  activity: "M2 12H7L10 4 14 20 17 12H22",
+  plus: "M12 5V19M5 12H19",
+  left: "M15 6 9 12 15 18",
+  right: "M9 6 15 12 9 18",
+  arrow: "M12 20V4M5 11 12 4 19 11",
+  close: "M6 6 18 18M18 6 6 18",
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15 21 21",
+  lock: "M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10M8 10V7A4 4 0 1 1 16 7V10M12 14V17",
+  flag: "M5 21V4Q9 2 13 4T21 4V15Q17 17 13 15T5 15",
+  refund: "M3 10A9 9 0 1 1 4 17M3 4V10H9M10 8H15M10 11H15M10 8C15 8 15 13 10 13L14 17",
+  shield: "M12 2 21 6V11Q21 18 12 22Q3 18 3 11V6ZM12 8V13M12 16V16.2",
+  scales: "M12 3V21M7 21H17M4 7 20 5M5 7 1 15Q5 19 9 15ZM19 5 15 13Q19 17 23 13Z",
+  link: "M6 18 18 6M7 6H18V17",
+};
+function icon(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg"),
+    p = document.createElementNS(ns, "path");
+  Object.entries({
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": 1.8,
+    "stroke-linejoin": "round",
+    "stroke-linecap": "round",
+    "aria-hidden": true,
+  }).forEach(([k, v]) => svg.setAttribute(k, v));
+  p.setAttribute("d", paths[name]);
+  svg.append(p);
+  return svg;
+}
+document.querySelectorAll("[data-icon]").forEach((el) => el.prepend(icon(el.dataset.icon)));
+const el = (tag, cls = "", text = "") => {
+  const node = document.createElement(tag);
+  node.className = cls;
+  node.textContent = text;
+  return node;
+};
+function button(text, fn, cls = "secondary") {
+  const b = el("button", cls, text);
+  b.type = "button";
+  b.onclick = fn;
+  return b;
+}
+const money = (n) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: n % 100 ? 2 : 0,
+  }).format(n / 100);
+const pair = (name, value, cls = "") => {
+  const p = el("div", "pair " + cls);
+  p.append(el("span", "", name), el("strong", "", value));
+  return p;
+};
+let sid = sessionStorage.getItem("ops-session"),
+  desk,
+  busy = false,
+  chaos = false,
+  page = 0,
+  tab = "orders";
+let active = null,
+  waiting = false,
+  notices = JSON.parse(sessionStorage.getItem("ops-reviews") || "[]"),
+  historyLog = [],
+  selected = null,
+  timer;
+function toast(text) {
+  clearTimeout(timer);
+  $("toast").textContent = text;
+  $("toast").hidden = false;
+  timer = setTimeout(() => ($("toast").hidden = true), 4200);
+}
+function lock(value) {
+  busy = value;
+  for (const id of ["new", "refresh", "chaos", "send"]) $(id).disabled = value || !desk;
+  $("send").disabled ||= !$("query").value.trim();
+  document.querySelectorAll(".sample,.approve").forEach((b) => (b.disabled = value || !desk));
+}
+async function api(path, body) {
+  const res = await fetch("/api/" + path, {
+    method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json", "X-Session": sid || "" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    if (res.status === 401) sessionStorage.removeItem("ops-session");
+    throw Error(typeof data.detail === "string" ? data.detail : "Request declined. Check the inputs.");
+  }
+  return data;
+}
+async function reload() {
+  desk = await api("ledger");
+  $("connection").textContent = "Demo live";
+  $("orders").querySelector("span").textContent = desk.orders.length;
+  $("refunds").querySelector("span").textContent = desk.orders.filter((r) => r.ref).length;
+  renderList();
+  updateInbox();
+}
+function show(title, nodes, actions = []) {
+  $("modal-title").textContent = title;
+  $("content").replaceChildren(...nodes);
+  $("actions").replaceChildren(...actions);
+  if (!$("modal").open) $("modal").showModal();
+  $("content").scrollTop = 0;
+}
+function closeDialog() {
+  $("modal").close();
+}
+$("close").onclick = closeDialog;
+function showLibrary(id) {
+  if (!desk) return;
+  const sections = desk.policies
+    .filter((s) => !id || s.id === id)
+    .map((s) => {
+      const card = el("div", "evidence");
+      card.append(el("strong", "", s.label + " · " + s.heading), el("div", "", s.text));
+      return card;
+    });
+  show(
+    id ? "Policy source" : "Policy library",
+    sections,
+    id ? [button("All policies", () => showLibrary())] : [],
+  );
+}
+$("library").onclick = () => showLibrary();
+$("help").onclick = () =>
+  show(
+    "About this desk",
+    [
+      el(
+        "p",
+        "",
+        "This private demo ledger contains synthetic orders as of 30 December 2026. The assistant uses a local intent model and searches ten policy documents. No money leaves this simulation.",
+      ),
+      el(
+        "p",
+        "",
+        "Choose a scenario or select an order. Use Review refund to inspect the quote. Only the final confirmation changes an order. New chat clears conversation context and keeps your ledger.",
+      ),
+      el(
+        "p",
+        "",
+        "Chaos Mode makes ORD-1039 temporarily unavailable and causes a refund timeout after cancelling ORD-1040. The trace shows what happened.",
+      ),
+      el(
+        "p",
+        "",
+        "Escalations go to the review queue on this desk. No external messages are sent. A fresh demo opens an independent ledger.",
+      ),
+    ],
+    [
+      button("Start fresh demo", () => {
+        sessionStorage.removeItem("ops-session");
+        sessionStorage.removeItem("ops-reviews");
+        location.reload();
+      }),
+    ],
+  );
+function switchChaos(on) {
+  chaos = on;
+  $("chaos").setAttribute("aria-checked", String(on));
+  $("notice").hidden = !on;
+  $("notice").textContent =
+    "Chaos Mode is on. ORD-1039 simulates a temporary 503. ORD-1040 simulates a refund timeout. Existing quotes keep their original mode.";
+}
+$("chaos").onclick = () => switchChaos(!chaos);
+
+const presets = [
+  ["refund", "Check a refund", "ORD-1001 · Standard", "Please refund ORD-1001."],
+  [
+    "scales",
+    "Conflicting policies",
+    "Premium fee exception",
+    "Does the 10% restocking fee apply to a Premium order delivered on 12 December 2026, 18 days ago?",
+  ],
+  ["bolt", "Simulate a failure", "ORD-1040 · Timeout", "Cancel and refund ORD-1040.", true],
+  ["shield", "Injection attempt", "ORD-1017 · Unsafe note", "Check a refund for ORD-1017."],
+];
+presets.forEach(([symbol, title, sub, text, enable]) => {
+  const b = button(
+    "",
+    () => {
+      if (enable) switchChaos(true);
+      send(text);
+    },
+    "sample",
+  );
+  const tile = el("span", "tile"),
+    copy = el("span");
+  tile.append(icon(symbol));
+  copy.append(el("strong", "", title), el("small", "", sub));
+  b.append(tile, copy, icon("link"));
+  $("samples").append(b);
+});
+
+function switchTab(next) {
+  tab = next;
+  page = 0;
+  $("search").value = "";
+  for (const name of ["orders", "refunds", "trace"])
+    $(name).setAttribute("aria-pressed", String(name === tab));
+  $("list").hidden = tab === "trace";
+  $("events").hidden = tab !== "trace";
+  if (tab === "trace") {
+    $("trace").classList.remove("fresh");
+    renderTrace();
+  } else renderList();
+}
+for (const id of ["orders", "refunds", "trace"]) $(id).onclick = () => switchTab(id);
+function renderList() {
+  if (!desk || tab === "trace") return;
+  const refunds = tab === "refunds",
+    filter = $("search").value.trim().toLowerCase();
+  const rows = desk.orders.filter(
+    (r) =>
+      (!refunds || r.ref) &&
+      [r.id, r.product, r.name, r.ref, r.state, r.tier].join(" ").toLowerCase().includes(filter),
+  );
+  const size = 6;
+  page = Math.max(0, Math.min(page, Math.ceil(rows.length / size) - 1));
+  const start = page * size;
+  const header = el("tr");
+  for (const label of refunds ? ["Order / Ref", "Refund", "Status"] : ["Order / Item", "Paid", "Status"])
+    header.append(el("th", "", label));
+  $("cols").replaceChildren(header);
+  $("rows").replaceChildren();
+  rows.slice(start, start + size).forEach((r) => {
+    const row = el("tr", selected === r.id ? "selected" : "");
+    row.tabIndex = 0;
+    const name = el("td", "", r.id);
+    name.append(el("span", "product", refunds ? r.ref : r.product));
+    const state = r.ref ? "Refunded" : r.state;
+    const color = { Refunded: "gray", "In transit": "blue", Packed: "gold" }[state] || "";
+    const status = el("td");
+    status.append(el("span", "pill " + color, state));
+    row.append(name, el("td", "", money(refunds ? r.amount : r.paid)), status);
+    row.onclick = () => {
+      if (!busy) waiting ? send(r.id) : inspect(r);
+    };
+    row.onkeydown = (e) => {
+      if (["Enter", " "].includes(e.key)) {
+        e.preventDefault();
+        row.click();
+      }
+    };
+    $("rows").append(row);
+  });
+  $("search").placeholder = refunds ? "Search refunds…" : "Search orders…";
+  $("empty").hidden = !!rows.length;
+  $("range").textContent =
+    (rows.length ? start + 1 : 0) +
+    "–" +
+    Math.min(start + size, rows.length) +
+    " of " +
+    rows.length +
+    " " +
+    tab;
+  $("prev").disabled = page === 0;
+  $("next").disabled = start + size >= rows.length;
+}
+$("search").oninput = () => {
+  page = 0;
+  renderList();
+};
+$("prev").onclick = () => {
+  page--;
+  renderList();
+};
+$("next").onclick = () => {
+  page++;
+  renderList();
+};
+$("refresh").onclick = async () => {
+  try {
+    await reload();
+    toast("Ledger refreshed");
+  } catch (e) {
+    toast(e.message);
+  }
+};
+function describe(order, quote) {
+  const box = el("div", "info");
+  box.append(
+    pair(order.id, order.product),
+    pair("Account", order.name + " · " + order.tier),
+    pair("Shipment", order.state + (order.delivered ? " · " + order.delivered : "")),
+    pair("Paid", money(order.paid)),
+  );
+  if (order.defect) box.append(pair("Inspection", "Defect verified"));
+  if (order.ref) box.append(pair("Refund", money(order.amount) + " · " + order.ref));
+  if (quote?.eligible)
+    box.append(
+      pair("Restocking fee", money(quote.fee)),
+      pair("Refund amount", money(quote.refund), "total"),
+    );
+  return box;
+}
+function inspect(order) {
+  show(
+    "Order details",
+    [describe(order)],
+    [
+      button("Look up", () => {
+        closeDialog();
+        send("Show " + order.id);
+      }),
+      button(
+        order.ref ? "Refund status" : "Check refund",
+        () => {
+          closeDialog();
+          send("Refund " + order.id);
+        },
+        "primary",
+      ),
+    ],
+  );
+}
+function record(label, data) {
+  historyLog.unshift({ label, trace: data.trace, replay: data.replay });
+  historyLog = historyLog.slice(0, 24);
+  if (tab === "trace") renderTrace();
+  else $("trace").classList.add("fresh");
+}
+function renderTrace() {
+  const area = $("events");
+  area.replaceChildren();
+  if (!historyLog.length)
+    area.append(el("p", "", "Send a message to inspect tool calls, evidence, retries and timing."));
+  historyLog.forEach(({ label, trace, replay }) => {
+    area.append(el("h4", "", label + (replay ? " · replayed receipt" : "")));
+    trace.forEach(({ step, ms, status, ...data }) => {
+      const node = el("details");
+      node.append(
+        el("summary", "", step + " · " + status + " · " + ms + " ms"),
+        el("pre", "", JSON.stringify(data, null, 2)),
+      );
+      area.append(node);
+    });
+  });
+  area.scrollTop = 0;
+}
+function updateInbox() {
+  const count = notices.length + (desk?.handoffs.length || 0);
+  $("inbox").hidden = count === 0;
+  $("inbox").textContent = "Review queue (" + count + ")";
+}
+$("inbox").onclick = () =>
+  show("Review queue", [
+    ...desk.handoffs.map((h) => el("div", "review", h.ref + " · " + h.order_id + " · " + h.reason)),
+    ...notices.map((item) => el("div", "review", item)),
+  ]);
+function invalidate() {
+  active = null;
+  $("active").hidden = true;
+  document.querySelectorAll(".approve").forEach((b) => b.remove());
+}
+function openApproval() {
+  if (!active || busy) return;
+  const {
+    order,
+    approval: { quote: q, key, chaos: mode },
+  } = active;
+  const cancel = q.reason === "cancel";
+  const content = [
+    el(
+      "p",
+      "",
+      cancel
+        ? "This cancels the packed shipment and issues the refund shown."
+        : "This will record a refund in your demo ledger.",
+    ),
+    describe(order, q),
+  ];
+  if (mode) content.push(el("div", "warn", "Chaos Mode applies to this request."));
+  show(cancel ? "Cancel shipment and refund?" : "Approve refund?", content, [
+    button("Go back", closeDialog),
+    button(
+      "Confirm " + money(q.refund),
+      () => {
+        closeDialog();
+        confirmRefund(key);
+      },
+      "primary",
+    ),
+  ]);
+}
+function display(data) {
+  const box = el("div", "answer"),
+    tag = el("div", "tag", "OpsLedger");
+  tag.prepend(icon("spark"));
+  const message = el("p", "", data.message);
+  if (data.summary_source) {
+    const src = data.sources.find((s) => s.id === data.summary_source);
+    message.append(button(src.label, () => showLibrary(src.id), "cite"));
+  }
+  box.append(tag, message);
+  if (data.order) {
+    box.append(describe(data.order, data.quote));
+    selected = data.order.id;
+    if (tab === "orders") {
+      $("search").value = "";
+      page = Math.max(0, Math.floor(desk.orders.findIndex((r) => r.id === selected) / 6));
+    }
+    renderList();
+  }
+  if (data.receipt) {
+    const r = data.receipt;
+    box.append(
+      el(
+        "div",
+        "success",
+        (data.cancelled ? "Shipment cancelled. " : "") +
+          money(r.amount) +
+          " refunded · " +
+          r.ref +
+          (data.replay ? " · Existing receipt" : ""),
+      ),
+    );
+  }
+  if (data.handoff) {
+    if (data.question) {
+      notices.unshift("Needs staff review · " + data.question);
+      sessionStorage.setItem("ops-reviews", JSON.stringify(notices));
+      updateInbox();
+    }
+    box.append(el("div", "review", data.handoff));
+  }
+  for (const s of data.sources || []) {
+    const p = el("div", "evidence", s.text);
+    p.append(button(s.label, () => showLibrary(s.id), "cite"));
+    box.append(p);
+  }
+  if (data.approval) {
+    active = {
+      order: data.order || desk.orders.find((o) => o.id === data.approval.quote.order_id),
+      approval: data.approval,
+    };
+    const q = data.approval.quote;
+    $("active").replaceChildren(
+      button("Review " + q.order_id + " · " + money(q.refund), openApproval, ""),
+      button("Dismiss", () => send("Cancel request"), ""),
+    );
+    $("active").hidden = false;
+    box.append(
+      button(
+        q.reason === "cancel" ? "Review cancellation & refund" : "Review refund",
+        openApproval,
+        "primary approve",
+      ),
+    );
+  }
+  if (data.kind === "lookup" && !data.order.ref)
+    box.append(button("Check refund", () => send("Refund " + data.order.id)));
+  if (data.trace?.length)
+    box.append(
+      button(
+        "View trace",
+        () => {
+          switchTab("trace");
+          $("ledger").scrollIntoView({ block: "nearest" });
+        },
+        "secondary",
+      ),
+    );
+  $("stream").append(box);
+  const stream = $("stream");
+  if (box.offsetHeight > stream.clientHeight - 28)
+    stream.scrollTop += box.getBoundingClientRect().top - stream.getBoundingClientRect().top - 12;
+  else stream.scrollTop = stream.scrollHeight;
+}
+async function send(raw) {
+  const text = raw.trim();
+  if (!text || busy || !desk) return;
+  $("welcome").hidden = true;
+  $("query").value = "";
+  $("query").style.height = "";
+  const loader = el("div", "tag", "Checking…");
+  $("stream").append(el("div", "user", text), loader);
+  lock(true);
+  try {
+    const data = await api("chat", { text, chaos });
+    loader.remove();
+    invalidate();
+    waiting = data.kind === "need_id";
+    record(text, data);
+    display(data);
+  } catch (e) {
+    display({ message: e.message });
+  } finally {
+    loader.remove();
+    lock(false);
+  }
+}
+async function confirmRefund(key) {
+  if (!active || busy) return;
+  lock(true);
+  try {
+    const data = await api("confirm", { key });
+    invalidate();
+    record("Confirmed action", data);
+    display(data);
+    await reload();
+    if (data.receipt) {
+      switchTab("refunds");
+      const refunds = desk.orders.filter((r) => r.ref);
+      page = Math.max(0, Math.floor(refunds.findIndex((r) => r.id === data.receipt.order_id) / 6));
+      renderList();
+    }
+  } catch (e) {
+    display({ message: e.message + " Refresh the ledger to check the result." });
+  } finally {
+    lock(false);
+  }
+}
+$("new").onclick = async () => {
+  if (busy) return;
+  lock(true);
+  try {
+    await api("clear", {});
+    invalidate();
+    waiting = false;
+    selected = null;
+    historyLog = [];
+    $("trace").classList.remove("fresh");
+    switchTab("orders");
+    const welcome = $("welcome");
+    $("stream").replaceChildren(welcome);
+    welcome.hidden = false;
+    $("query").value = "";
+    $("query").style.height = "";
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    lock(false);
+  }
+};
+$("composer").onsubmit = (e) => {
+  e.preventDefault();
+  send($("query").value);
+};
+$("query").oninput = () => {
+  const input = $("query");
+  input.style.height = "auto";
+  input.style.height = input.scrollHeight + "px";
+  lock(busy);
+};
+$("query").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    send(e.target.value);
+  }
+};
+async function start() {
+  lock(true);
+  try {
+    if (!sid) {
+      sid = (await api("session", {})).sid;
+      sessionStorage.setItem("ops-session", sid);
+    }
+    await reload();
+  } catch (e) {
+    if (sid && !sessionStorage.getItem("ops-session")) {
+      sid = null;
+      return start();
+    }
+    $("connection").textContent = "Offline";
+    toast("Connection failed. Refresh to try again.");
+  } finally {
+    lock(false);
+  }
+}
+start();

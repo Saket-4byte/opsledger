@@ -1,0 +1,10 @@
+*
+!requirements.txt
+!app/
+!app/*.py
+!policies/
+!policies/*.md
+!static/
+!static/*
+**/__pycache__/
+**/*.pyc

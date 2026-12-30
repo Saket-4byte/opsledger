@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpsLedger · Support desk</title>
+    <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="/static/desk.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <div class="brand"><img alt="" src="/static/mark.svg" width="34" height="34" />OpsLedger</div>
+        <span class="bar"></span>
+        <button id="library" data-icon="book">Policy library</button>
+        <div class="space"></div>
+        <button
+          id="chaos"
+          role="switch"
+          aria-checked="false"
+          title="Simulate service failures for ORD-1039 and ORD-1040"
+          data-icon="bolt"
+        >
+          Chaos Mode<span class="switch"></span>
+        </button>
+        <span class="bar"></span>
+        <button
+          id="help"
+          aria-label="How to use this demo"
+          title="About this demo"
+          data-icon="help"
+        ></button>
+      </nav>
+    </header>
+    <main class="wrap">
+      <div class="title">
+        <h1>Support desk</h1>
+        <div class="demo"><span class="dot"></span><span id="connection">Connecting</span></div>
+        <div class="space"></div>
+        <button id="inbox" hidden data-icon="flag">Review queue</button>
+        <div class="date" data-icon="date">30 Dec 2026</div>
+      </div>
+      <div id="notice" hidden aria-live="polite"></div>
+      <div class="layout">
+        <section class="card assistant">
+          <div class="panel-head">
+            <h2 data-icon="spark">Ticket assistant</h2>
+            <div class="space"></div>
+            <button class="outline" id="new" data-icon="plus">New chat</button>
+          </div>
+          <div class="stream" id="stream" role="log" aria-live="polite">
+            <div class="welcome" id="welcome">
+              <img class="box" src="/static/parcel.svg" alt="" />
+              <h3>How can I help?</h3>
+              <p>Look up an order, check a policy or start a refund.</p>
+              <div id="samples"></div>
+            </div>
+          </div>
+          <div class="compose-area">
+            <div id="active" hidden></div>
+            <form id="composer">
+              <textarea
+                id="query"
+                placeholder="Ask a question or enter an order ID…"
+                maxlength="600"
+                rows="1"
+                aria-label="Message the ticket assistant"
+                required
+              ></textarea>
+              <button id="send" aria-label="Send message" data-icon="arrow" disabled></button>
+            </form>
+            <div class="hint" data-icon="lock">Order changes require your approval.</div>
+          </div>
+        </section>
+        <section class="card ledger" id="ledger">
+          <div class="panel-head">
+            <h2 data-icon="layers">Order ledger</h2>
+            <div class="space"></div>
+            <button
+              id="refresh"
+              data-icon="refresh"
+              title="Refresh ledger"
+              aria-label="Refresh ledger"
+            ></button>
+          </div>
+          <div class="tabs" role="group" aria-label="Ledger views">
+            <button id="orders" aria-pressed="true">Orders<span></span></button>
+            <button id="refunds" aria-pressed="false">Refunds<span></span></button>
+            <button id="trace" data-icon="activity" aria-pressed="false">Trace</button>
+          </div>
+          <div id="list">
+            <div class="filter" data-icon="search">
+              <input type="search" id="search" placeholder="Search orders…" aria-label="Search orders" />
+            </div>
+            <div class="table-area">
+              <table>
+                <thead id="cols"></thead>
+                <tbody id="rows"></tbody>
+              </table>
+              <div id="empty" hidden>No matching orders</div>
+            </div>
+            <div class="pagination">
+              <span id="range"></span>
+              <div class="space"></div>
+              <button id="prev" data-icon="left" aria-label="Previous page"></button>
+              <button id="next" data-icon="right" aria-label="Next page"></button>
+            </div>
+          </div>
+          <div id="events" hidden></div>
+        </section>
+      </div>
+    </main>
+    <dialog id="modal" aria-labelledby="modal-title">
+      <div class="panel-head">
+        <h2 id="modal-title"></h2>
+        <div class="space"></div>
+        <button id="close" data-icon="close" aria-label="Close"></button>
+      </div>
+      <div id="content"></div>
+      <div id="actions"></div>
+    </dialog>
+    <div role="status" id="toast" hidden></div>
+  </body>
+</html>
